@@ -95,3 +95,53 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn("-R-71500/-68000/12000/14437.5", cmds[0])
         tr = cmds[-1].index("-tr")
         self.assertEqual(cmds[-1][tr + 1 : tr + 6], ["0.5", "0.5", "-tap", "-r", "bilinear"])
+
+    def test_tokyo_seam_results(self):
+        r = result("gmt-seams.json")
+        self.assertEqual((r["input"]["points"], r["input"]["ground"]), (118_354_472, 25_045_004))
+        for method, lost in (("single", 342_920), ("shift0", 98_185), ("shift100", 1092)):
+            stats = r[method]["common"]
+            self.assertEqual((stats["cells"], stats["lost"], stats["extra"]), (2200**2, lost, 0))
+        self.assertEqual(len(r["edge_errors"]), 3)
+        affected = {name for pair in r["edge_errors"] for name in pair.split("/")}
+        self.assertEqual(set(r["retried"]), affected)
+        self.assertEqual(sorted(r["retried"].values()), [9, 9, 12, 12, 12, 16])
+        self.assertEqual(r["shift100"]["seams"]["lost"], 44)
+        self.assertEqual(r["expanded"]["seams"]["cells"], 23_976)
+        self.assertEqual(r["expanded"]["extent"]["cells"], 12 * 800 * 600)
+        for stats in r["expanded"].values():
+            self.assertEqual(stats["lost"] + stats["extra"] + stats["changed"], 0)
+            self.assertLessEqual(stats["max_abs_m"], 0.0001)
+
+    def test_dem2tiles_results(self):
+        r = result("dem2tiles.json")
+        self.assertEqual(r["saitama"]["dem_1024"]["inputs"], 1024)
+        self.assertEqual(r["tokyo"]["dem"]["inputs"], 12)
+        for region, product, comparison, total in (
+            ("saitama", "dem", "dem_1024", 1046),
+            ("tokyo", "dem", "reference", 299),
+        ):
+            a, b = r[region][product], r[region][comparison]
+            self.assertEqual(a["rgb_z17"], b["rgb_z17"])
+            self.assertEqual(a["terrarium_vs_gsidem"], b["terrarium_vs_gsidem"])
+            self.assertEqual(sum(k["tiles"] for k in a["formats"].values()), total)
+            for key in ("mapbox", "terrarium", "gsidem"):
+                self.assertEqual(a["formats"][key]["tiles"], b["formats"][key]["tiles"])
+        for region in ("saitama", "minano", "tokyo"):
+            for report in r[region].values():
+                rgb = report["rgb_z17"]
+                comparison = report["terrarium_vs_gsidem"]
+                self.assertEqual(comparison["common"] + comparison["rgb_only"], rgb["valid"])
+                self.assertLessEqual(comparison["over_10cm"], comparison["common"])
+                self.assertGreater(rgb["valid"], 0)
+                self.assertLessEqual(rgb["max_abs_m"]["mapbox"], 0.05)
+                self.assertLessEqual(rgb["max_abs_m"]["terrarium"], 1 / 256)
+                self.assertLessEqual(report["max_rgb_difference_m"], 0.1)
+                for kind, f in report["formats"].items():
+                    first = 6 if region == "tokyo" and kind != "gsidem" else 5
+                    self.assertEqual(f["min_zoom"], first)
+                    self.assertLessEqual(
+                        f["common"] + f["source_only"] + f["tile_only"], report["samples"]
+                    )
+                    self.assertLessEqual(f["median_abs_m"], f["p95_abs_m"])
+                    self.assertLessEqual(f["p95_abs_m"], f["max_abs_m"])

@@ -209,7 +209,15 @@ def build_surface(sources, work, pdal):
     return dst
 
 
-def cog(path, data, transform, nodata=NODATA):
+def cog(
+    path,
+    data,
+    transform,
+    nodata=NODATA,
+    *,
+    source="Saitama Prefecture, mountainous area point cloud, 09jc521-524",
+    processing="GMT triangulate (DEM), PDAL cell max (DSM), 0.5 m",
+):
     path.parent.mkdir(exist_ok=True, parents=True)
     a = np.where(np.isfinite(data), data, nodata) if data.dtype.kind == "f" else data
     with rasterio.open(
@@ -229,11 +237,7 @@ def cog(path, data, transform, nodata=NODATA):
         overview_resampling="AVERAGE" if data.dtype.kind == "f" else "NEAREST",
     ) as ds:
         ds.write(a, 1)
-        ds.update_tags(
-            SOURCE="Saitama Prefecture, mountainous area point cloud, 09jc521-524",
-            PROCESSING="GMT triangulate (DEM), PDAL cell max (DSM), 0.5 m",
-            TIN_MAX_EDGE="unlimited",
-        )
+        ds.update_tags(SOURCE=source, PROCESSING=processing, TIN_MAX_EDGE="unlimited")
     with rasterio.open(path) as ds:
         if ds.transform != transform or ds.crs.to_epsg() != 6677 or ds.nodata != nodata:
             raise ValueError(f"Grid mismatch: {path}")

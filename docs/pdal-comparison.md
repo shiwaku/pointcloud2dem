@@ -47,4 +47,4 @@ python -m validation.legacy.compare_tin input/saitama
 
 Python 3.12.4、NumPy 1.26.4、laspy 2.6.1、rasterio 1.4.3、PDAL 2.10.2 で実施。PDAL が PATH にない場合は `--pdal <実行ファイル>` を指定する。[検証スクリプト](../validation/legacy/compare_tin.py) は一時領域で処理して集計だけを出力する。
 
-合成平面 `Z = 100 + 2X + 3Y` の 4 頂点を入力し、内側 16 セルの中心値、三角網外の欠測、上限超過時の欠測を確認済み。4 図郭全域の旧条件の出力は `python -m validation.legacy.export_saitama input/saitama -o output/pdal_legacy` で再現できる。タイルの検証範囲は [タイル設計](tiles.md) に記載。
+合成平面 `Z = 100 + 2X + 3Y` の 4 頂点を入力し、内側 16 セルの中心値、三角網外の欠測、上限超過時の欠測を確認済み。4 図郭全域の旧条件の出力は `python -m validation.legacy.export_saitama input/saitama -o output/pdal_legacy` で再現できる。[dem2tiles との結合検証](tiles.md)には現行の GMT 版を使用した。
