@@ -1,4 +1,4 @@
-"""埼玉県の 4 図郭で、Class 2 → GMT triangulate → GDAL の 0.5 m DEM を検証する。"""
+"""埼玉県の LAS / LAZ 4 図郭で、Class 2 → GMT triangulate → GDAL の 0.5 m DEM を検証する。"""
 
 import argparse
 import json
@@ -24,16 +24,45 @@ NODATA = -9999
 TRANSFORM = from_origin(XMIN, YMAX, STEP, STEP)
 
 
-def extract(folder, work):
+def resolve_sheets(folder: Path) -> dict[int, Path]:
+    """Choose exactly one LAS or LAZ per reference sheet for both surfaces."""
+    if not folder.is_dir():
+        raise ValueError("埼玉県の LAS / LAZ 4 図郭を含むフォルダを指定してください。")
+    expected = {f"09jc{n}": n for n in SHEETS}
+    sources = {}
+    for path in folder.rglob("*"):
+        n = expected.get(path.stem.lower())
+        if n is None or path.suffix.lower() not in {".las", ".laz"} or not path.is_file():
+            continue
+        if n in sources:
+            raise ValueError(f"図郭 09jc{n} が重複しています: {sources[n]} / {path}")
+        if any(path.samefile(other) for other in sources.values()):
+            raise ValueError(f"同じファイルが複数の図郭に指定されています: {path}")
+        sources[n] = path
+
+    missing = [stem for stem, n in expected.items() if n not in sources]
+    if missing:
+        raise ValueError("LAS / LAZ がない図郭: " + ", ".join(missing))
+    has_laz = any(path.suffix.lower() == ".laz" for path in sources.values())
+    if has_laz and not laspy.LazBackend.detect_available():
+        raise ValueError(
+            "LAZ の読み込みには lazrs-python が必要です。environment.yml を確認してください。"
+        )
+    return sources
+
+
+def extract(sources, work):
     counts = np.zeros(H * W, dtype=np.uint32)
     files = []
     total = 0
     for n in SHEETS:
-        src = folder / f"09jc{n}.las"
-        path = work / f"{src.stem}_grd.txt"
+        src = sources[n]
+        path = work / f"09jc{n}_grd.txt"
         files.append(path.name)
         with laspy.open(src) as las, path.open("x", encoding="ascii", newline="\n") as out:
             h = las.header
+            if h.are_points_compressed != (src.suffix.lower() == ".laz"):
+                raise ValueError(f"LAS / LAZ の拡張子と圧縮形式が一致しません: {src.name}")
             if h.point_format.id != 3 or not np.all(h.scales == 0.01) or np.any(h.offsets != 0):
                 raise ValueError(f"Unexpected LAS metadata for {src.name}")
             start = 0
@@ -76,8 +105,8 @@ def command(args, work):
         raise RuntimeError(log.read_text(encoding="utf-8", errors="replace")[-2000:])
 
 
-def dem_commands(files, region=(XMIN, XMAX, YMIN, YMAX)):
-    xmin, xmax, ymin, ymax = region
+def dem_commands(files, region=None):
+    xmin, xmax, ymin, ymax = region if region is not None else (XMIN, XMAX, YMIN, YMAX)
     return [
         [
             "gmt",
@@ -132,8 +161,8 @@ def dem_commands(files, region=(XMIN, XMAX, YMIN, YMAX)):
     ]
 
 
-def build_dem(folder, work):
-    files, counts = extract(folder, work)
+def build_dem(sources, work):
+    files, counts = extract(sources, work)
     np.save(work / "counts.npy", counts)
     cmds = dem_commands(files)
     (work / "commands.json").write_text(json.dumps(cmds, indent=2), encoding="utf-8")
@@ -170,8 +199,8 @@ def surface_pipeline(files, dst):
     ]
 
 
-def build_surface(folder, work, pdal):
-    files = [folder / f"09jc{n}.las" for n in sorted(SHEETS)]
+def build_surface(sources, work, pdal):
+    files = [sources[n] for n in sorted(SHEETS)]
     dst = work / "dsm.tif"
     steps = surface_pipeline(files, dst)
     subprocess.run(
@@ -298,17 +327,23 @@ def export(work, surface, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path)
+    parser.add_argument(
+        "folder", type=Path, help="09jc521〜524 の LAS / LAZ を含むフォルダ（混在可）"
+    )
     parser.add_argument("-o", "--out", type=Path, default=Path("output/saitama_gmt_05m"))
     parser.add_argument("--pdal", default=os.getenv("PDAL_EXE", "pdal"))
     args = parser.parse_args()
     if args.out.exists() or args.out.resolve().is_relative_to(args.folder.resolve()):
         parser.error("Choose a new output directory outside the input directory.")
-    with tempfile.TemporaryDirectory(prefix="saitama_gmt_") as tmp:
-        work = Path(tmp)
-        build_dem(args.folder, work)
-        surface = build_surface(args.folder, work, args.pdal)
-        export(work, surface, args.out)
+    try:
+        sources = resolve_sheets(args.folder)
+        with tempfile.TemporaryDirectory(prefix="saitama_gmt_") as tmp:
+            work = Path(tmp)
+            build_dem(sources, work)
+            surface = build_surface(sources, work, args.pdal)
+            export(work, surface, args.out)
+    except (ValueError, OSError, laspy.errors.LaspyException) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

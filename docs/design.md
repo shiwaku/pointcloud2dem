@@ -1,4 +1,4 @@
-# 基本設計 v0.4　点群から共通格子の DEM・DSM を作る
+# 基本設計 v0.5　点群から共通格子の DEM・DSM を作る
 
 [概要](../README.md) ／ [要件](requirements.md) ／ [タイル設計](tiles.md) ／ [検証結果](validation.md)
 
@@ -18,7 +18,17 @@
 
 ## 2. 操作と構成
 
-点群生成と行政区域クリッピングを個別に実行する手順は [README](../README.md) に示す。以下は設計中の統合 CLI 例で、まだ実行できない。
+点群生成と行政区域クリッピングを個別に実行する手順は [README](../README.md) に示す。
+
+### 埼玉県の検証スクリプト（実装済み）
+
+[入力処理](../validation/gmt_saitama.py)は指定フォルダ以下で `09jc521`〜`09jc524` を図郭ごとに 1 件ずつ選ぶ。ファイル名と拡張子の大文字・小文字は区別しない。LAS と LAZ を混在できる。図郭の不足・重複、同一ファイルの重複使用、拡張子と圧縮形式の不一致はエラーとする。
+
+DEM と DSM は同じ 4 ファイルを参照する。DEM では laspy で分割して読み、LAZ の展開には環境定義の lazrs-python を使う。GMT に渡すテキストは作業用の一時ファイルに限る。DSM は PDAL の `readers.las` で LAS・LAZ を直接読む。利用者が点群をテキストや非圧縮 LAS に変換する操作は不要。
+
+### 統合 CLI（設計中）
+
+以下は設計中の統合 CLI 例で、まだ実行できない。
 
 ```bash
 # 点検のみ
@@ -69,7 +79,7 @@
 
 ## 5. DSM と品質
 
-[既存のグリッド定義](https://github.com/shiwaku/pointcloud2dsm/blob/main/templates/grid-pipeline.json) をもとに、[writers.gdal](https://pdal.io/en/stable/stages/writers.gdal.html) を `binmode=true, output_type=max, window_size=0` で使用する。共通除外後の点から必要に応じて採用クラスを絞り、同一セルに属する最高標高を求める。空セルの穴埋めは行わない。
+[既存のグリッド定義](https://github.com/shiwaku/pointcloud2dsm/blob/main/templates/grid-pipeline.json) をもとに、[writers.gdal](https://pdal.io/en/stable/stages/writers.gdal.html) を `binmode=true, output_type=max, window_size=0` で使用する。共通除外後の点から必要に応じて採用クラスを絞り、同一セルに属する最高標高を求める。屋根の端や樹冠では高さが急変する。高い点と地面を三角形で結ぶと、観測されていない斜面を作ることがあるため、DSM は TIN 内挿せず、空セルを欠測として保持する。
 
 既存テンプレートは `binmode` と `radius` が未指定で、隣接セルの点も最高値に影響し得る。新設計ではこの違いと格子原点の変更があり、旧 DSM との単純な画素一致を求めない。
 
@@ -86,7 +96,7 @@ DEM と DSM の有効域は独立。例えば点がないセル中心でも地�
 
 ## 6. 行政区域によるクリッピング（実装済み）
 
-[点群処理](../validation/gmt_saitama.py)で隣接図郭も含めて内挿し、格子整列を終えた DEM・DSM を残す。[クリッピングコマンド](../pointcloud2dem/clip.py)はこの成果から指定した区域ごとの COG を作る。区域の変更だけなら LAS の再読込と TIN の再構築は不要。
+[点群処理](../validation/gmt_saitama.py)で隣接図郭も含めて内挿し、格子整列を終えた DEM・DSM を残す。[クリッピングコマンド](../pointcloud2dem/clip.py)はこの成果から指定した区域ごとの COG を作る。区域の変更だけなら LAS / LAZ の再読込と TIN の再構築は不要。
 
 ### 区域の指定
 

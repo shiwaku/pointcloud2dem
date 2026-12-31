@@ -33,7 +33,7 @@ class SurfaceTests(unittest.TestCase):
             pts.write(path)
             original = path.read_bytes()
             with patch.multiple(run, SHEETS=(521,), GROUND=3, GROUND_CELLS=2, W=2, H=2):
-                files, counts = run.extract(data, work)
+                files, counts = run.extract(run.resolve_sheets(data), work)
             self.assertEqual(files, ["09jc521_grd.txt"])
             self.assertEqual(
                 (work / files[0]).read_text(encoding="ascii").splitlines(),
