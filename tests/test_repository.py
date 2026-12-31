@@ -53,6 +53,36 @@ class RepositoryTests(unittest.TestCase):
             self.assertLessEqual(site["above"], min(site["tin"], site["dsm"]))
             self.assertLessEqual(max(site["tin"], site["dsm"]), 40_000)
 
+    def test_saitama_clipping_results(self):
+        original = result("gmt-05m.json")
+        step = original["resolution_m"]
+        grid = {
+            "crs": "EPSG:6677",
+            "width": original["width"],
+            "height": original["height"],
+            "transform": [step, 0, original["left"], 0, -step, original["top"]],
+        }
+        for area, inside, removed in (
+            ("11", 34_119_637, {"dem": 0, "dsm": 0}),
+            ("11362", 21_004_322, {"dem": 3_689_796, "dsm": 2_557_546}),
+        ):
+            with self.subTest(area=area):
+                report = result(f"clip-{area}.json")
+                self.assertEqual(report["grid"], grid)
+                self.assertEqual(report["rule"], "pixel center")
+                self.assertEqual(report["inside_cells"], inside)
+                selection = report["n03"]
+                self.assertEqual(selection["prefectures"], ["11"])
+                self.assertEqual(selection["municipalities"], [] if area == "11" else [area])
+                self.assertIn("11362", selection["selected_codes"])
+                self.assertTrue(all(c.startswith(area) for c in selection["selected_codes"]))
+                for product, key in (("dem", "valid"), ("dsm", "dsm")):
+                    counts = report["products"][product]
+                    self.assertEqual(counts["before"], original[key])
+                    self.assertEqual(counts["removed"], removed[product])
+                    self.assertEqual(counts["after"], original[key] - removed[product])
+                    self.assertLessEqual(counts["after"], inside)
+
     def test_reference_commands(self):
         cmds = result("gmt-commands.json")
         self.assertEqual(

@@ -41,6 +41,14 @@ gmt.conf
 *.shp
 *.dbf
 *.shx
+*.cpg
+*.qpj
+*.shp.xml
+*.gpkg-shm
+*.gpkg-wal
+N03-*.geojson
+N03-*.xml
+.clip-*/
 *.prj
 *.mbtiles
 *.pmtiles

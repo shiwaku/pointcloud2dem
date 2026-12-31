@@ -1,0 +1,46 @@
+{
+  "n03": {
+    "file": "N03-20260101_11_GML.zip",
+    "layer": "N03-20260101_11",
+    "source_crs": "EPSG:6668",
+    "prefectures": [
+      "11"
+    ],
+    "municipalities": [
+      "11362"
+    ],
+    "selected_codes": [
+      "11362"
+    ],
+    "skipped_uncoded_features": 0
+  },
+  "grid": {
+    "crs": "EPSG:6677",
+    "width": 7002,
+    "height": 4877,
+    "transform": [
+      0.5,
+      0.0,
+      -71500.5,
+      0.0,
+      -0.5,
+      14438.0
+    ]
+  },
+  "rule": "pixel center",
+  "inside_cells": 21004322,
+  "products": {
+    "dem": {
+      "source": "dem_gmt.tif",
+      "before": 24680513,
+      "after": 20990717,
+      "removed": 3689796
+    },
+    "dsm": {
+      "source": "dsm.tif",
+      "before": 22530597,
+      "after": 19973051,
+      "removed": 2557546
+    }
+  }
+}

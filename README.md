@@ -1,47 +1,83 @@
 # pointcloud2dem
 
-分類済みのオリジナル点群から、地盤の高さを表す DEM と建物・植生を含む DSM を共通の格子で作るプロジェクトです。
+分類済み点群から地盤の高さを表す DEM と、建物や植生を含む DSM を同じ格子で作り、必要に応じて国土数値情報の行政区域（N03）で切り出すプロジェクトです。
 
-**現在は要件定義・基本設計と、埼玉県の LAS 4 図郭での検証段階です。** 検証スクリプトで DEM・DSM と品質確認用の GeoTIFF を作れます。任意の LAS / LAZ を扱う汎用 CLI と標高タイル出力は設計中です。
+**開発中です。** 点群からの生成は埼玉県の LAS 4 図郭に対応しています。行政区域によるクリッピングは独立したコマンドで、ほかの地域の既存 GeoTIFF にも使えます。任意の LAS / LAZ を一括処理する汎用 CLI と 3 形式の標高タイル生成は設計段階です。
 
-| 成果 | 埼玉県での処理 |
+| 工程 | 現在の動作 |
 |---|---|
-| DEM | Class 2 → **GMT `triangulate` で TIN 内挿、0.5 m、最大辺長の制限なし** → GDAL で格子を整列 |
-| DSM | クラス 7・18 と Withheld を除外 → PDAL で 0.5 m セル内の最高標高を取得 |
-| 品質確認 | 地盤点数、DEM 有効範囲、DSM 欠測部の補間、DSM − DEM、DEM > DSM の位置 |
-| 表示 | QGIS 用の相対パスのプロジェクト、QML、陰影付きプレビュー |
+| [DEM・DSM の生成](validation/gmt_saitama.py) | DEM は Class 2 を GMT `triangulate` で TIN 内挿。**0.5 m・最大辺長の制限なし**。DSM はクラス 7・18 と Withheld を除き、PDAL でセル内の最高標高を採用 |
+| [行政区域での切り出し](pointcloud2dem/clip.py) | 都道府県や市区町村をコードで選択。補間後に区域外だけを NoData にし、格子位置、区域内の高さ、欠測を維持 |
+| [品質確認・表示](docs/validation.md) | 地盤点数、欠測、DEM と DSM の逆転箇所を出力。4 図郭の検証用に QGIS プロジェクトと陰影付きプレビューを作成可能 |
 
-## 埼玉県のデータで検証する
+## 環境を用意する
 
-[埼玉県の山間部の 3 次元点群データ](https://www.geospatial.jp/ckan/dataset/mountainous-area-pointcloud-saitama)から `09jc521.las`、`09jc522.las`、`09jc523.las`、`09jc524.las` を同じフォルダに置きます。以下は `input/saitama` に置いた場合の例です。出力先には新しいディレクトリを指定します。
+リポジトリ直下で実行します。以下は Bash の例です。
 
 ```bash
 conda env create -f environment.yml
 conda activate pointcloud2dem
+python -m pointcloud2dem.clip --help
+```
+
+[環境定義](environment.yml)には点群の検証とクリッピングの依存関係をまとめています。QGIS プロジェクトの作成には別途 PyQGIS が必要です。
+
+## 埼玉県の点群から作る
+
+埼玉県の[山間部の 3 次元点群データ](https://www.geospatial.jp/ckan/dataset/mountainous-area-pointcloud-saitama)から `09jc521.las`、`09jc522.las`、`09jc523.las`、`09jc524.las` を `input/saitama/` に置きます。検証スクリプトはこの 4 ファイルの形式・点数を確認します。
+
+```bash
 python -m validation.gmt_saitama input/saitama -o output/saitama_gmt_05m
 ```
 
-主な出力は `dem/dem_gmt.tif`、`dsm/dsm.tif`、`qa/summary.json` です。QGIS プロジェクトは別工程で作成します。[検証手順と結果](docs/validation.md)に実行方法、格子の定義、外周の補間に関する注意点をまとめています。
+主な出力は `dem/dem_gmt.tif`、`dsm/dsm.tif`、`qa/summary.json` です。区域で切る前に隣接図郭の地盤点も使って内挿します。[実行条件と検証結果](docs/validation.md)で入力範囲と注意点を確認できます。
 
-## 設計資料
+## 皆野町の範囲を切り出す
 
-| 文書 | 内容 |
+[国土数値情報の行政区域データ（2026 年版）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html)から埼玉県の `N03-20260101_11_GML.zip` を取得し、`input/` に置きます。ZIP は展開せずに使えます。
+
+```bash
+python -m pointcloud2dem.clip \
+  --dem output/saitama_gmt_05m/dem/dem_gmt.tif \
+  --dsm output/saitama_gmt_05m/dsm/dsm.tif \
+  --n03 input/N03-20260101_11_GML.zip \
+  --prefecture 11 --municipality 11362 \
+  -o output/minano_11362
+```
+
+| 指定例 | 残す区域 |
 |---|---|
-| [要件定義](docs/requirements.md) | 入力条件、必要な機能、受け入れ試験 |
-| [基本設計](docs/design.md) | 地盤点抽出、GMT・GDAL の処理順、DSM、図郭境界と再開 |
-| [標高タイル](docs/tiles.md) | Mapbox Terrain-RGB、Terrarium、地理院標高タイルの 3 形式 |
-| [埼玉県の検証記録](docs/validation.md) | 4 図郭の実測値、再現用のコマンド、過去の比較実験へのリンク |
+| `--prefecture 11` | 入力範囲のうち埼玉県に含まれる部分 |
+| `--municipality 11362` | 皆野町 |
+| `--prefecture 11 --municipality 11362` | 埼玉県のうち皆野町だけ |
+| `--municipality 11362,11383` | 皆野町と神川町を結合した区域 |
 
-[pointcloud2dsm](https://github.com/shiwaku/pointcloud2dsm) を基にした独立プロジェクトです。DEM は [GMT で 0.5 m DEM を作成する手順](https://qiita.com/shi-works/items/a60f34d3aca841aa7abc)を参照し、標高タイルは [dem2tiles](https://github.com/shiwaku/dem2tiles) と連携する設計です。
+- `--dem` と `--dsm` は片方だけでも使えます。入力は北が上、メートル単位の投影座標系、NoData 設定済みの単バンド Float32 GeoTIFF です。両方指定した場合は格子が一致する必要があります。
+- N03 は配布 ZIP（SHP が 1 つ）、Shapefile、GeoJSON、GeoPackage に対応します。複数レイヤの GeoPackage は `--layer` で対象を指定します。コードの先頭のゼロは保持してください。
+- 出力先には新しいディレクトリを指定します。元のファイルは上書きしません。セル中心が区域外にある場所だけを欠測にするため、画像の幅と高さは変わりません。
 
-## テスト
+| 出力先からの相対パス | 内容 |
+|---|---|
+| `dem/dem.tif`、`dsm/dsm.tif` | 指定した成果の Cloud Optimized GeoTIFF（COG）。入力に同名の QML があれば併せてコピー |
+| `qa/clip_mask.tif` | 区域内は 1、区域外は 0。元の標高が欠測でも区域内外を判別可能 |
+| `qa/clip_summary.json` | 使用した行政区域、格子、成果別の処理前後の有効セル数と除外数 |
+
+4 図郭での検証では、県境で除外された DEM は 0 セルでした。皆野町で切り出すと外周の大きな三角形に加え、町外の地盤点がある場所も除かれます。**行政区域は成果の対象範囲を決めるためのものです。** 町内にある大きな三角形は残ります。[検証値と比較方法](docs/validation.md#5-行政区域での切り出し)を参照してください。
+
+## テストと設計資料
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-合成データで Class 2 の抽出、GMT・GDAL の内挿、格子、欠測、PDAL の最高値を確認します。テストに埼玉県の LAS や QGIS は不要です。
+合成した LAS・ラスタ・行政区域データで地盤点抽出、GMT の内挿、DSM の最高値、区域の選択、格子・標高の保持を検証します。自動テストには埼玉県の原本や QGIS は不要です。
+
+- [要件定義](docs/requirements.md) と [基本設計](docs/design.md)
+- [標高タイルの設計](docs/tiles.md)　Mapbox Terrain-RGB、Terrarium、地理院標高タイル
+- [埼玉県での検証記録](docs/validation.md)　生成手順、クリッピング結果、QGIS での表示方法
+
+[pointcloud2dsm](https://github.com/shiwaku/pointcloud2dsm) を基にした独立プロジェクトです。DEM は [GMT で 0.5 m DEM を作成する手順](https://qiita.com/shi-works/items/a60f34d3aca841aa7abc)を参照し、タイル生成は [dem2tiles](https://github.com/shiwaku/dem2tiles) と連携する設計です。
 
 ## ライセンスと出典
 
-コードと文書は [MIT License](LICENSE) で公開します。検証値は埼玉県の[山間部の 3 次元点群データ](https://www.geospatial.jp/ckan/dataset/mountainous-area-pointcloud-saitama)を抽出・加工・集計したものです。原本と生成した地理空間データはリポジトリに含めません。元データと外部ソフトウェアの利用には、それぞれの提供条件が適用されます。
+コードと文書のライセンスは [MIT](LICENSE) です。検証値は埼玉県の[山間部の 3 次元点群データ](https://www.geospatial.jp/ckan/dataset/mountainous-area-pointcloud-saitama)と、国土交通省の[国土数値情報（行政区域データ、2026 年版）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html)を加工・集計したものです。原本と生成した地理空間データはリポジトリに含めません。元データと外部ソフトウェアにはそれぞれの利用条件が適用されます。
