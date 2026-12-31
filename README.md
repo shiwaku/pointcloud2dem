@@ -2,11 +2,11 @@
 
 分類済み点群から地盤の高さを表す DEM と、建物や植生を含む DSM を同じ格子で作り、必要に応じて国土数値情報の行政区域（N03）で切り出すプロジェクトです。
 
-**開発中です。** 点群からの生成は埼玉県の LAS 4 図郭に対応しています。行政区域によるクリッピングは独立したコマンドで、ほかの地域の既存 GeoTIFF にも使えます。任意の LAS / LAZ を一括処理する汎用 CLI と 3 形式の標高タイル生成は設計段階です。
+**開発中です。** 点群からの生成は埼玉県の 4 図郭で **LAS・LAZ と両形式の混在**に対応しています。行政区域によるクリッピングは独立したコマンドで、ほかの地域の既存 GeoTIFF にも使えます。任意の LAS / LAZ を一括処理する汎用 CLI と 3 形式の標高タイル生成は設計段階です。
 
 | 工程 | 現在の動作 |
 |---|---|
-| [DEM・DSM の生成](validation/gmt_saitama.py) | DEM は Class 2 を GMT `triangulate` で TIN 内挿。**0.5 m・最大辺長の制限なし**。DSM はクラス 7・18 と Withheld を除き、PDAL でセル内の最高標高を採用 |
+| [DEM・DSM の生成](validation/gmt_saitama.py) | DEM は Class 2 を GMT `triangulate` で TIN 内挿。**0.5 m・最大辺長の制限なし**。DSM はクラス 7・18 と Withheld を除き、PDAL でセル内の最高標高を採用。空セルは補間せず NoData |
 | [行政区域での切り出し](pointcloud2dem/clip.py) | 都道府県や市区町村をコードで選択。補間後に区域外だけを NoData にし、格子位置、区域内の高さ、欠測を維持 |
 | [品質確認・表示](docs/validation.md) | 地盤点数、欠測、DEM と DSM の逆転箇所を出力。4 図郭の検証用に QGIS プロジェクトと陰影付きプレビューを作成可能 |
 
@@ -20,11 +20,14 @@ conda activate pointcloud2dem
 python -m pointcloud2dem.clip --help
 ```
 
-[環境定義](environment.yml)には点群の検証とクリッピングの依存関係をまとめています。QGIS プロジェクトの作成には別途 PyQGIS が必要です。
+[環境定義](environment.yml)には LAZ の読み込みに使う `lazrs-python` を含めています。既存環境は `conda env update -n pointcloud2dem -f environment.yml` で更新できます。QGIS プロジェクトの作成には別途 PyQGIS が必要です。
 
 ## 埼玉県の点群から作る
 
-埼玉県の[山間部の 3 次元点群データ](https://www.geospatial.jp/ckan/dataset/mountainous-area-pointcloud-saitama)から `09jc521.las`、`09jc522.las`、`09jc523.las`、`09jc524.las` を `input/saitama/` に置きます。検証スクリプトはこの 4 ファイルの形式・点数を確認します。
+埼玉県の[山間部の 3 次元点群データ](https://www.geospatial.jp/ckan/dataset/mountainous-area-pointcloud-saitama)の `09jc521`、`09jc522`、`09jc523`、`09jc524` を `input/saitama/` 以下に置きます。各図郭につき原本の LAS か、同じ点群を可逆圧縮した LAZ を 1 ファイルずつ用意します。
+
+- 例として `09jc521.las`、`09jc522.laz`、`09jc523.las`、`09jc524.laz` を一緒に処理できます。サブフォルダも検索し、ファイル名の大文字・小文字は区別しません。
+- 同じ図郭に LAS と LAZ が両方ある場合や、4 図郭がそろわない場合は停止します。点群の TXT・CSV・XYZ・ZIP は読み込みません。
 
 ```bash
 python -m validation.gmt_saitama input/saitama -o output/saitama_gmt_05m
@@ -70,7 +73,7 @@ python -m pointcloud2dem.clip \
 python -m unittest discover -s tests -v
 ```
 
-合成した LAS・ラスタ・行政区域データで地盤点抽出、GMT の内挿、DSM の最高値、区域の選択、格子・標高の保持を検証します。自動テストには埼玉県の原本や QGIS は不要です。
+合成した LAS・LAZ・ラスタ・行政区域データで形式別と混在時の結果の一致、地盤点抽出、GMT の内挿、DSM の最高値、区域の選択、格子・標高の保持を検証します。自動テストには埼玉県の原本や QGIS は不要です。
 
 - [要件定義](docs/requirements.md) と [基本設計](docs/design.md)
 - [標高タイルの設計](docs/tiles.md)　Mapbox Terrain-RGB、Terrarium、地理院標高タイル
