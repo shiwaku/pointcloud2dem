@@ -2,7 +2,9 @@
 
 分類済み点群から地盤の高さを表す DEM と、建物や植生を含む DSM を同じ格子で作り、必要に応じて国土数値情報の行政区域（N03）で切り出すプロジェクトです。
 
-**開発中です。** 点群からの生成は埼玉県の 4 図郭で **LAS・LAZ と両形式の混在**に対応しています。行政区域によるクリッピングは独立したコマンドで、ほかの地域の既存 GeoTIFF にも使えます。任意の LAS / LAZ を一括処理する汎用 CLI と 3 形式の標高タイル生成は設計段階です。
+**開発中です。** 埼玉県の 4 図郭から DEM・DSM を作る検証コマンドは **LAS・LAZ と両形式の混在**に対応しています。東京都の 20 図郭では、DEM を分割して作り、継ぎ目を検査する実験も行いました。行政区域によるクリッピングはほかの地域の既存 GeoTIFF にも使えます。任意の LAS / LAZ を一括処理する汎用 CLI は設計段階です。
+
+成果は **DEM・DSM の Cloud Optimized GeoTIFF（COG）と品質情報**です。標高タイルが必要な場合は、完成した COG を別ツールの [dem2tiles](https://github.com/shiwaku/dem2tiles) に渡します。点群処理とクリッピングに Docker は不要です。
 
 | 工程 | 現在の動作 |
 |---|---|
@@ -33,7 +35,11 @@ python -m pointcloud2dem.clip --help
 python -m validation.gmt_saitama input/saitama -o output/saitama_gmt_05m
 ```
 
-主な出力は `dem/dem_gmt.tif`、`dsm/dsm.tif`、`qa/summary.json` です。区域で切る前に隣接図郭の地盤点も使って内挿します。[実行条件と検証結果](docs/validation.md)で入力範囲と注意点を確認できます。
+埼玉県の検証コマンドは **4 図郭をまとめて DEM 1 枚、DSM 1 枚**を作ります。4 図郭の地盤点を一度に GMT に渡し、点群全体を含む範囲を内挿します。両面とも 0.5 m 格子で 7,002 列 × 4,877 行です。主な出力は `dem/dem_gmt.tif`、`dsm/dsm.tif`、`qa/summary.json` です。[実行条件と参考記事との違い](docs/validation.md)を確認できます。
+
+## 東京都の 20 図郭で継ぎ目を調べる
+
+[東京都区部での分割検証](docs/seams.md)では、隣接 4 図郭を使い、出力範囲を東と南へ各 100 m ずらして内側の DEM 12 枚を作りました。17 本の共有辺のうち 3 本で差が見つかりました。両側の 6 枚で参照する点群の範囲を広げると、出力全体の 576 万セルで一括処理との欠測の差も、0.0001 m を超える標高差も 0 セルになりました。
 
 ## 皆野町の範囲を切り出す
 
@@ -67,20 +73,24 @@ python -m pointcloud2dem.clip \
 
 4 図郭での検証では、県境で除外された DEM は 0 セルでした。皆野町で切り出すと外周の大きな三角形に加え、町外の地盤点がある場所も除かれます。**行政区域は成果の対象範囲を決めるためのものです。** 町内にある大きな三角形は残ります。[検証値と比較方法](docs/validation.md#5-行政区域での切り出し)を参照してください。
 
+## 標高タイルが必要な場合
+
+[dem2tiles への受け渡しと検証結果](docs/tiles.md)を参照してください。`dem2tiles` は入力フォルダ配下の GeoTIFF をまとめて処理します。**DEM 用には `dem/`、DSM 用には `dsm/` をそれぞれ指定**し、出力先も分けます。`qa/` を含む親フォルダを渡すと標高以外の TIFF が混ざります。VRT の事前作成は不要です。
+
 ## テストと設計資料
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-合成した LAS・LAZ・ラスタ・行政区域データで形式別と混在時の結果の一致、地盤点抽出、GMT の内挿、DSM の最高値、区域の選択、格子・標高の保持を検証します。自動テストには埼玉県の原本や QGIS は不要です。
+合成した LAS・LAZ・ラスタ・行政区域データで形式別と混在時の結果の一致、地盤点抽出、GMT の内挿、継ぎ目の検出、DSM の最高値、区域の選択、格子・標高の保持を検証します。自動テストには原本や QGIS、Docker は不要です。
 
 - [要件定義](docs/requirements.md) と [基本設計](docs/design.md)
-- [標高タイルの設計](docs/tiles.md)　Mapbox Terrain-RGB、Terrarium、地理院標高タイル
+- [dem2tiles との結合検証](docs/tiles.md)　Mapbox Terrain-RGB、Terrarium、地理院標高タイル
 - [埼玉県での検証記録](docs/validation.md)　生成手順、クリッピング結果、QGIS での表示方法
 
-[pointcloud2dsm](https://github.com/shiwaku/pointcloud2dsm) を基にした独立プロジェクトです。DEM は [GMT で 0.5 m DEM を作成する手順](https://qiita.com/shi-works/items/a60f34d3aca841aa7abc)を参照し、タイル生成は [dem2tiles](https://github.com/shiwaku/dem2tiles) と連携する設計です。
+[pointcloud2dsm](https://github.com/shiwaku/pointcloud2dsm) を基にした独立プロジェクトです。DEM は [GMT で 0.5 m DEM を作成する手順](https://qiita.com/shi-works/items/a60f34d3aca841aa7abc)を参照しています。
 
 ## ライセンスと出典
 
-コードと文書のライセンスは [MIT](LICENSE) です。検証値は埼玉県の[山間部の 3 次元点群データ](https://www.geospatial.jp/ckan/dataset/mountainous-area-pointcloud-saitama)と、国土交通省の[国土数値情報（行政区域データ、2026 年版）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html)を加工・集計したものです。原本と生成した地理空間データはリポジトリに含めません。元データと外部ソフトウェアにはそれぞれの利用条件が適用されます。
+コードと文書のライセンスは [MIT](LICENSE) です。検証値と比較図は埼玉県の[山間部の 3 次元点群データ](https://www.geospatial.jp/ckan/dataset/mountainous-area-pointcloud-saitama)、東京都の[区部点群データ](https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024)、国土交通省の[国土数値情報（行政区域データ、2026 年版）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html)を加工・集計したものです。原本と生成した地理空間データはリポジトリに含めません。元データと外部ソフトウェアにはそれぞれの利用条件が適用されます。

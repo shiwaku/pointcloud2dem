@@ -1,75 +1,114 @@
-# 標高タイルの設計 v0.4
+# dem2tiles への受け渡しと結合検証
 
-[概要](../README.md) ／ [要件定義](requirements.md) ／ [基本設計](design.md)
+[概要](../README.md) ／ [埼玉の DEM・DSM](validation.md) ／ [東京の分割 DEM](seams.md) ／ [検証コード](../validation/check_dem2tiles.py) ／ [集計 JSON](../validation/results/dem2tiles.json)
 
-## 1. 成果と形式を独立に選ぶ
+`pointcloud2dem` は COG と品質情報を作成する。標高タイルが必要なときは、**同じ種類の標高 GeoTIFF だけが入ったフォルダ**を [dem2tiles](https://github.com/shiwaku/dem2tiles/tree/618498906954a1d2b8e999e8dfbd4b412bf64459) に渡す。点群処理から Docker を起動する処理はない。
 
-[dem2tiles の参照版](https://github.com/shiwaku/dem2tiles/tree/618498906954a1d2b8e999e8dfbd4b412bf64459) に合わせる。**標高の種類は DEM と DSM の 2 種、符号化方式は各 3 種。** PNG と WebP は画像の保存形式であり、符号化方式の数には含めない。
-
-| 形式 | 指定名 | 画像と既定サイズ | 量子化幅 | NoData | 成果 |
-|---|---|---|---:|---|---|
-| Mapbox Terrain-RGB | `mapbox` | 可逆 WebP または PNG、512 px | 0.1 m | アルファ 0 | XYZ ＋ MBTiles |
-| Terrarium | `terrarium` | 可逆 WebP または PNG、512 px | 1/256 m | アルファ 0 | XYZ ＋ MBTiles |
-| 地理院標高タイル | `gsidem` | 数値 PNG、256 px | 0.01 m | RGB (128, 0, 0) | XYZ |
-
-地理院形式は互換性を優先して 256 px、0.01 m、予約値での欠測を標準とする。参照実装のオプションで完全透過も選択できる。RGB 系は WebP を既定とし、PNG に切替可能。量子化幅は原データの標高精度を表さない。
-
-| CLI 案 | 生成範囲 |
+| 渡すフォルダ | 内容 |
 |---|---|
-| `--products dem,dsm --tiles all` | 2 成果 × 3 形式で 6 セット。RGB 系は計 4 個の MBTiles も出力 |
-| `--products dem --tiles gsidem,terrarium` | DEM の地理院・Terrarium のみ |
-| `--products dsm --tiles mapbox --tiles-only` | 既存 DSM から Terrain-RGB だけ再作成 |
-| `--tiles none` または省略 | COG・QML・品質確認まで。Docker は不要 |
+| `output/saitama_gmt_05m/dem/` | 埼玉の DEM 1 枚 |
+| `output/saitama_gmt_05m/dsm/` | 同じ格子の DSM 1 枚 |
+| `output/minano_11362/dem/` または `dsm/` | 皆野町で切り出した各 1 枚 |
+| `output/tokyo-seams/dem/` | 東京の隣接する DEM 12 枚 |
 
-## 2. 連携境界
+入力はサブフォルダも検索されるため、DEM・DSM・`qa/` を含む親フォルダは渡さない。点数やマスクも TIFF として取り込まれてしまう。出力先も面ごとに分ける。同一ファイル名で標高を更新した場合は、新しい出力先を使う。検証版の再開判定は入力のパス一覧を使うため、ファイル名を変えず中身を置き換えたことを検出できない。
 
-行政区域を指定した場合、[切り出し済みの COG](design.md)だけをタイルの入力とする。区域コードや N03 の版が変わった場合は切り出し結果に対応するタイルを再作成する。
+## 1. VRT と GeoTIFF の役割
 
-[エントリーポイント](https://github.com/shiwaku/dem2tiles/blob/618498906954a1d2b8e999e8dfbd4b412bf64459/docker_entrypoint.sh) は入力配下の TIFF を再帰的に探して統合する。そのため **1 回の呼び出しにつき 1 成果** とする。対象 COG だけを含むディレクトリを `/input:ro` に、対象専用の作業領域を `/output` に割り当てる。DEM と DSM の高さ、品質マスク、中間 TIFF の混入を防ぐ。最初は直列 2 回とし、点群は再読込しない。
+[検証した起動スクリプト](https://github.com/shiwaku/dem2tiles/blob/618498906954a1d2b8e999e8dfbd4b412bf64459/docker_entrypoint.sh#L186-L225)は `.tif`・`.tiff` を大文字小文字にかかわらず収集する。入力側で VRT を作る必要はない。コンテナ内の `gdalinfo` で開ける VRT だけを入力に置いた試験では、`no GeoTIFF found under /input` で終了した。
 
 ```text
-output/saitama/
-├── dem/saitama_dem.tif          ＋ 同名 QML
-├── dsm/saitama_dsm.tif          ＋ 同名 QML
-├── qa/                          品質 TIFF と集計 JSON
-├── pipelines/                   実行した PDAL 定義
-├── work/dem2tiles/{dem,dsm}/    merged.tif、VRT、.state 等の非公開作業領域
-├── tiles/
-│   ├── dem/
-│   │   ├── mapbox/{z}/{x}/{y}.webp
-│   │   ├── mapbox.mbtiles
-│   │   ├── terrarium/{z}/{x}/{y}.webp
-│   │   ├── terrarium.mbtiles
-│   │   └── gsidem/{z}/{x}/{y}.png
-│   └── dsm/                     同じ 3 形式と MBTiles
-└── manifest.json                有効な成果と生成条件
+/input 以下の GeoTIFF 群
+  → input_files.txt → merged.vrt
+  → gdalwarp で merged.tif（今回の設定は EPSG:4326、bilinear）
+      ├─ merged_rgb.vrt とその概観 → Terrain-RGB・Terrarium
+      └─ merged.tif の標高 → 地理院標高タイル
 ```
 
-参照実装が生成した各セットを検査し、選択した XYZ フォルダと MBTiles のみを `tiles/` に反映する。未選択の旧成果を新規成果として登録しない。途中失敗時は検査済みセットと元の COG を保つ。公開先を決める作業は別途行う。
+[RGB 形式の処理](https://github.com/shiwaku/dem2tiles/blob/618498906954a1d2b8e999e8dfbd4b412bf64459/tile_driver.py)は、元の `merged.vrt` も参照してタイルの対象範囲を絞る。複数枚をそのまま渡す場合も、`pointcloud2dem` 側で結合済みの巨大な 1 枚を用意する必要はない。
 
-## 3. 設定の受け渡し
+## 2. 再現方法
 
-| 設定 | 初期値と動作 |
-|---|---|
-| `OUTPUTS` | 選択した形式だけを空白区切りで渡す。all は `mapbox terrarium gsidem` に展開。未知名は拒否 |
-| `TILE_FORMAT` | `webp` または `png`。RGB 系のみ。非可逆圧縮、色補正、RGB 符号化後の画像補間は禁止 |
-| `RGB_TILE_SIZE / GSIDEM_TILE_SIZE` | 512 / 256。各々 256、512 を選べる。配信仕様と一致させる |
-| `MIN_ZOOM / GSIDEM_MIN_ZOOM` | 5 / 5。入力に応じて明示指定できる |
-| `RGB_MAX_ZOOM / GSIDEM_MAX_ZOOM` | 各々 `auto`。中心緯度・格子間隔・画素数から決める。最小より小さい場合は見直しを促す |
-| `SRC_NODATA / DST_NODATA` | 入力 COG の欠測値を読み、出力の作業値は既定 −9999。0 m は有効 |
-| `TARGET_SRS / RESAMPLING` | 参照実装の中間処理は EPSG:4326、bilinear。元の投影座標 COG は変更しない。最終配列は Web Mercator XYZ |
-| `JOBS` | 実行環境に合わせて制限。参照イメージの版と実効値を保存 |
+Bash と Docker を使用する。以下はリポジトリ直下で、[埼玉の生成手順](../README.md)を実行した後の例。検証には `dem2tiles` のコミット `6184989` をそのまま使用した。
 
-[probe.py](https://github.com/shiwaku/dem2tiles/blob/618498906954a1d2b8e999e8dfbd4b412bf64459/probe.py) の計算で、埼玉の外接矩形の中心緯度は約 36.12°。埼玉の 0.5 m 格子なら 512 px は **z17**、256 px は **z18** までが目安。
+```bash
+set -eu
+mkdir -p output/tiles-check
+git clone https://github.com/shiwaku/dem2tiles.git output/tiles-check/tool
+git -C output/tiles-check/tool checkout --detach 618498906954a1d2b8e999e8dfbd4b412bf64459
+docker build -t dem2tiles:6184989 output/tiles-check/tool
 
-各セットの `manifest.json` 内の項目に成果名、エンコード名、XYZ 相対パス、拡張子、サイズ、実際に生成されたズーム範囲、枚数、欠測方式、MBTiles の有無、元 COG の識別子を持たせる。
+check_surface() {
+  src="$PWD/$1"
+  dest="$PWD/output/tiles-check/$2"
+  mkdir "$dest"
+  docker run --rm --network none --cpus=6 -e JOBS=4 \
+    --mount "type=bind,source=$src,target=/input,readonly" \
+    --mount "type=bind,source=$dest,target=/output" \
+    dem2tiles:6184989
+  python -m validation.check_dem2tiles "$src" "$dest"
+}
 
-## 4. 受け入れ試験
+check_surface output/saitama_gmt_05m/dem saitama-dem
+check_surface output/saitama_gmt_05m/dsm saitama-dsm
+```
 
-1. 地盤と屋根の高さが明らかに異なるテストデータで、各 3 形式が対応する COG に由来することを確認する。XYZ の Y と MBTiles の TMS 行を反転して同じ位置を照合する。
-2. 同じ標高を表す定数セルで負値、ゼロ、正値、欠測を復号する。欠測は欠測のまま、正負とゼロの差は量子化 1 段以内を条件とする。実地形では再投影後の標高と同じ位置で比較し、リサンプリングの差を別に記録する。
-3. [tile_driver.py](https://github.com/shiwaku/dem2tiles/blob/618498906954a1d2b8e999e8dfbd4b412bf64459/tile_driver.py) と同様、RGB 系はアルファを先に判定する。地理院形式は予約値を先に判定する。透明画素の RGB だけから標高を復元しない。
-4. XYZ の範囲・枚数・実画像サイズ、MBTiles のメタ情報、同一画素の PNG と可逆 WebP の復号結果を確認する。空のタイルセットを成功扱いしない。
-5. DSM の 1 形式を途中で停止し、再開時にほかのセットと COG の内容が変わらないことを確認する。
+[皆野町の切り出し](../README.md)や[東京 20 図郭の検証](seams.md)も行った場合は、同じシェルで対応する行を実行する。東京の一括 DEM は `--keep-reference` で保存できる。
 
-**今回確認できた範囲**　参照版と同一の [復号関数](https://github.com/shiwaku/dem2tiles/blob/618498906954a1d2b8e999e8dfbd4b412bf64459/scripts/verify_tiles.py) で、手作りの −10、−0.5、0、120.5、500 m と欠測をテスト。RGB 系の PNG・可逆 WebP、地理院 PNG の計 5 通りで復号値が一致した。これは小さな画像での符号化仕様の照合。Docker デーモンに接続できず、埼玉の COG から 6 セットを生成する結合試験は未実施。
+```bash
+check_surface output/minano_11362/dem minano-dem
+check_surface output/minano_11362/dsm minano-dsm
+check_surface output/tokyo-seams/dem tokyo-split
+check_surface output/tokyo-seams/reference tokyo-one
+
+python output/tiles-check/tool/scripts/verify_tiles.py \
+  --old output/tiles-check/tokyo-one --old-ext webp --new output/tiles-check/tokyo-split
+```
+
+検証コードには WebP を読める GDAL / Rasterio が必要。最後の [dem2tiles 付属の比較スクリプト](https://github.com/shiwaku/dem2tiles/blob/618498906954a1d2b8e999e8dfbd4b412bf64459/scripts/verify_tiles.py)は Pillow も使用する。標高の生成、クリッピング、自動テストには Docker やこの比較スクリプトは不要。
+
+## 3. 出力の確認
+
+すべて EPSG:6677、0.5 m、Float32、NoData −9999 の GeoTIFF から作成した。既定の Terrain-RGB と Terrarium は 512 px の可逆 WebP と MBTiles、地理院形式は 256 px の数値 PNG。表は XYZ の枚数で、MBTiles 内の同じ画像は重複して数えていない。
+
+| 入力 | GeoTIFF | Terrain-RGB | Terrarium | 地理院 | 計 |
+|---|---:|---:|---:|---:|---:|
+| 埼玉 DEM | 1 | 196 | 196 | 654 | 1,046 |
+| 埼玉 DSM | 1 | 192 | 192 | 631 | 1,015 |
+| 皆野町 DEM | 1 | 176 | 176 | 574 | 926 |
+| 皆野町 DSM | 1 | 176 | 176 | 574 | 926 |
+| 埼玉 DEM を 32 × 32 に分割 | 1,024 | 196 | 196 | 654 | 1,046 |
+| 東京 DEM を 20 図郭から分割処理 | 12 | 59 | 59 | 181 | 299 |
+| 同じ範囲の東京 DEM を一括処理 | 1 | 59 | 59 | 181 | 299 |
+
+- **多数の GeoTIFF**　埼玉 DEM の 7,002 列と 4,877 行をそれぞれ 32 分割し、画素を再サンプリングせず 1,024 枚に保存した。境界は `np.linspace(0, n, 33, dtype=int)`。有効値のある 774 枚と全欠測の 250 枚すべてが VRT に収録された。入力 1 枚の場合と `merged.tif` がバイト単位で一致し、全 1,046 タイルの座標と復号画素も一致した。この試験で増やしたのはファイル数で、測量範囲や総画素数は同じ。
+- **複数の TIN**　東京では分割と一括の DEM を別々にタイル化した。中間の `merged.tif` には最大約 4.77 × 10⁻⁷ m の差があったが、全 299 タイルで座標と復号画素が一致した。
+- **ズーム**　埼玉と皆野町の RGB は z5〜17、東京の RGB は z6〜17。東京では z5 の対象 1 枚が全画素欠測となり、両実行とも出力されなかった。地理院は全ケースで z5〜18。
+- **格納形式**　RGB の全 XYZ と各 MBTiles 内のバイト列を、TMS の行番号を反転して照合した。埼玉の DEM・DSM では RGB の保存形式を PNG に変更して再実行し、WebP と計 776 枚の復号画素が一致した。別途、一定値の区画を並べた合成 DEM で −10 m、−0.5 m、0 m、120.5 m、500 m、欠測を 3 形式とも区別できた。
+
+## 4. 標高差の読み方
+
+**タイルと同じ位置で検査する。** 出力された RGB の z17 全タイルについて、`merged.tif` を各タイルの EPSG:3857 格子に双一次補間した。復号した値との欠測位置の差は 0 画素、最大絶対差は Terrain-RGB で 0.05 m、Terrarium で 1/256 m 以下だった。すべてのズームで RGB 2 形式の有効範囲は一致し、両形式間の最大絶対差は 0.053125 m だった。
+
+**形式間の違い。** 同じ範囲の Terrarium z17（512 px）と地理院 z18（256 px を 2 × 2 枚）で、最高ズームの全画素を比較した。地理院形式は [gdal2NPtiles の数値タイル処理](https://github.com/smellman/gdal2NPtiles/blob/4eaccba50f67f067143d0caebc7f6d4be1f1884c/gdal2NPtiles.py#L1456-L1524)を通る。両形式の差には再投影や画素の読み出し方の違いも含まれる。
+
+| 入力 | Terrarium だけ有効 | 地理院だけ有効 | 両方有効で標高差が 0.1 m 超 | 最大絶対差 |
+|---|---:|---:|---:|---:|
+| 埼玉 DEM | 0 | 33 | 88 | 1.0416 m |
+| 埼玉 DSM | 342 | 1,249 | 154,011 | 45.4122 m |
+| 皆野町 DEM・DSM（各面） | 0 | 0 | 0 | 0.0099 m 以下 |
+| 東京 DEM | 0 | 4,956 | 12,429 | 2.6880 m |
+
+今回、欠測の違いと 0.1 m 超の標高差が出たのは、`merged.tif` の外周にかかる z18 タイルだけだった。東京の欠測位置の違いは出力外周から 0.68 m 以内にあり、分割・一括とも同じ結果だった。埼玉の最大差は DSM の z18、x=232330、y=102825、左上から列 58、行 193（0 始まり）で、Terrarium は 516.9921875 m、地理院は 471.58 m。形式間の差は同じ形式で分割処理と一括処理を比較した結果と区別する。
+
+**元の COG のセル中心でも調べる。** 各ファイルで行・列とも 0 始まりの 32 から 64 セルおきに抽出し、その座標を含む最高ズームの画素と比べた。表は Terrarium の結果。標高差は両方で有効な点だけを対象とした。分割方法によって抽出位置が変わるため、分割と一括の比較には上記の全タイルの復号画素を使用した。
+
+| 入力 | 標本数 | 両方有効 | 元だけ有効 | タイルだけ有効 | 絶対差の中央値 | 95 パーセンタイル | 最大 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 埼玉 DEM | 8,284 | 5,986 | 0 | 0 | 0.0526 m | 0.2122 m | 1.1315 m |
+| 埼玉 DSM | 8,284 | 5,371 | 78 | 85 | 0.2523 m | 2.5645 m | 19.5608 m |
+| 皆野町 DEM | 8,284 | 5,085 | 0 | 0 | 0.0526 m | 0.2099 m | 0.8189 m |
+| 皆野町 DSM | 8,284 | 4,748 | 77 | 85 | 0.2622 m | 2.6448 m | 19.5608 m |
+| 東京 DEM 12 枚 | 1,296 | 1,296 | 0 | 0 | 0.0034 m | 0.0232 m | 0.6668 m |
+
+再投影と補間により元のセル中心とタイル画素の中心がずれる。高さが急変する DSM や欠測の境界では影響が大きい。**元のセル最高値や欠測範囲を使う解析には COG を使う。** 3 形式の詳細と標本数は[集計 JSON](../validation/results/dem2tiles.json)を参照。

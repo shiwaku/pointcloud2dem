@@ -1,0 +1,134 @@
+{
+  "input": {
+    "points": 118354472,
+    "ground": 25045004,
+    "assumed_epsg_6677": [
+      "09LD1853",
+      "09LD1863",
+      "09LD1873"
+    ]
+  },
+  "single": {
+    "extent": {
+      "cells": 9600000,
+      "lost": 451368,
+      "extra": 0,
+      "changed": 465292,
+      "max_abs_m": 4.8951568603515625
+    },
+    "seams": {
+      "cells": 43552,
+      "lost": 18774,
+      "extra": 0,
+      "changed": 24449,
+      "max_abs_m": 3.4595131874084473
+    },
+    "common": {
+      "cells": 4840000,
+      "lost": 342920,
+      "extra": 0,
+      "changed": 309648,
+      "max_abs_m": 4.8951568603515625
+    }
+  },
+  "shift0": {
+    "extent": {
+      "cells": 5760000,
+      "lost": 147090,
+      "extra": 0,
+      "changed": 207831,
+      "max_abs_m": 3.0865702629089355
+    },
+    "seams": {
+      "cells": 23976,
+      "lost": 1170,
+      "extra": 0,
+      "changed": 11019,
+      "max_abs_m": 3.0865702629089355
+    },
+    "common": {
+      "cells": 4840000,
+      "lost": 98185,
+      "extra": 0,
+      "changed": 202458,
+      "max_abs_m": 3.0865702629089355
+    }
+  },
+  "shift100": {
+    "extent": {
+      "cells": 5760000,
+      "lost": 1092,
+      "extra": 0,
+      "changed": 42358,
+      "max_abs_m": 2.018467903137207
+    },
+    "seams": {
+      "cells": 23976,
+      "lost": 44,
+      "extra": 0,
+      "changed": 615,
+      "max_abs_m": 2.018467903137207
+    },
+    "common": {
+      "cells": 4840000,
+      "lost": 1092,
+      "extra": 0,
+      "changed": 42358,
+      "max_abs_m": 2.018467903137207
+    }
+  },
+  "edge_errors": {
+    "09LD1853/09LD1863": {
+      "cells": 801,
+      "lost": 46,
+      "extra": 0,
+      "changed": 0,
+      "max_abs_m": 0.0
+    },
+    "09LD1874/09LD1875": {
+      "cells": 601,
+      "lost": 0,
+      "extra": 0,
+      "changed": 573,
+      "max_abs_m": 0.3793916702270508
+    },
+    "09LD1884/09LD1885": {
+      "cells": 601,
+      "lost": 0,
+      "extra": 0,
+      "changed": 21,
+      "max_abs_m": 0.2088150978088379
+    }
+  },
+  "retried": {
+    "09LD1853": 9,
+    "09LD1863": 12,
+    "09LD1874": 16,
+    "09LD1875": 12,
+    "09LD1884": 12,
+    "09LD1885": 9
+  },
+  "expanded": {
+    "extent": {
+      "cells": 5760000,
+      "lost": 0,
+      "extra": 0,
+      "changed": 0,
+      "max_abs_m": 4.76837158203125e-07
+    },
+    "seams": {
+      "cells": 23976,
+      "lost": 0,
+      "extra": 0,
+      "changed": 0,
+      "max_abs_m": 0.0
+    },
+    "common": {
+      "cells": 4840000,
+      "lost": 0,
+      "extra": 0,
+      "changed": 0,
+      "max_abs_m": 4.76837158203125e-07
+    }
+  }
+}
