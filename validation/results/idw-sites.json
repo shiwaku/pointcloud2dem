@@ -1,0 +1,174 @@
+{
+  "files": {
+    "09jc521.las": {
+      "classes": {
+        "2": 707425,
+        "5": 20648937,
+        "6": 2092996
+      },
+      "crs": "None"
+    },
+    "09jc522.las": {
+      "classes": {
+        "2": 2392678,
+        "5": 32216160,
+        "6": 3634068,
+        "7": 3
+      },
+      "crs": "None"
+    },
+    "09jc523.las": {
+      "classes": {
+        "2": 5649191,
+        "5": 104489494,
+        "6": 11226523
+      },
+      "crs": "None"
+    },
+    "09jc524.las": {
+      "classes": {
+        "2": 8491453,
+        "5": 40169676,
+        "6": 2953826,
+        "7": 5
+      },
+      "crs": "None"
+    }
+  },
+  "coverage": {
+    "0.25": {
+      "any": 69249787,
+      "ground": 15296476
+    },
+    "0.5": {
+      "any": 22530598,
+      "ground": 10314747
+    },
+    "1.0": {
+      "any": 5840782,
+      "ground": 4127386
+    },
+    "2.0": {
+      "any": 1461854,
+      "ground": 1263936
+    }
+  },
+  "sites": {
+    "A": {
+      "sw": [
+        -70700,
+        13300
+      ],
+      "points": 315041,
+      "ground": 137263,
+      "dsm": 9985,
+      "observed": 9789,
+      "withheld_cells": 1955,
+      "radius_m": {
+        "1": {
+          "added": 171,
+          "above_dsm": 5,
+          "predicted": 1955,
+          "mae_m": 0.063808,
+          "common_mae_m": 0.063808
+        },
+        "2": {
+          "added": 196,
+          "above_dsm": 2,
+          "predicted": 1955,
+          "mae_m": 0.09451,
+          "common_mae_m": 0.09451
+        },
+        "3": {
+          "added": 196,
+          "above_dsm": 1,
+          "predicted": 1955,
+          "mae_m": 0.11774,
+          "common_mae_m": 0.11774
+        }
+      }
+    },
+    "B": {
+      "sw": [
+        -70400,
+        13100
+      ],
+      "points": 590099,
+      "ground": 11833,
+      "dsm": 10000,
+      "observed": 5004,
+      "withheld_cells": 985,
+      "radius_m": {
+        "1": {
+          "added": 2430,
+          "above_dsm": 0,
+          "predicted": 898,
+          "mae_m": 0.209584,
+          "common_mae_m": 0.209584
+        },
+        "2": {
+          "added": 4257,
+          "above_dsm": 0,
+          "predicted": 975,
+          "mae_m": 0.219956,
+          "common_mae_m": 0.203882
+        },
+        "3": {
+          "added": 4735,
+          "above_dsm": 0,
+          "predicted": 984,
+          "mae_m": 0.238367,
+          "common_mae_m": 0.216804
+        }
+      }
+    },
+    "C": {
+      "sw": [
+        -71200,
+        12700
+      ],
+      "points": 657986,
+      "ground": 0,
+      "dsm": 10000,
+      "observed": 0,
+      "ground_in_buffered_area": 0
+    },
+    "D": {
+      "sw": [
+        -70050,
+        12800
+      ],
+      "points": 131038,
+      "ground": 15895,
+      "dsm": 10000,
+      "observed": 6166,
+      "withheld_cells": 1241,
+      "radius_m": {
+        "1": {
+          "added": 1995,
+          "above_dsm": 0,
+          "predicted": 1191,
+          "mae_m": 0.171202,
+          "common_mae_m": 0.171202
+        },
+        "2": {
+          "added": 3578,
+          "above_dsm": 0,
+          "predicted": 1234,
+          "mae_m": 0.195669,
+          "common_mae_m": 0.189133
+        },
+        "3": {
+          "added": 3799,
+          "above_dsm": 0,
+          "predicted": 1241,
+          "mae_m": 0.218947,
+          "common_mae_m": 0.208755
+        }
+      },
+      "seam_mean_max_diff_m": 0.0,
+      "seam_max_max_diff_m": 0.0,
+      "seam_idw_max_diff_m": 0.0
+    }
+  }
+}

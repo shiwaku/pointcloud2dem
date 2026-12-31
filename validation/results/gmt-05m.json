@@ -1,0 +1,45 @@
+{
+  "method": "gmt triangulate",
+  "resolution_m": 0.5,
+  "max_edge_m": null,
+  "ground_points": 17240747,
+  "width": 7002,
+  "height": 4877,
+  "left": -71500.5,
+  "top": 14438.0,
+  "valid": 24680513,
+  "ground": 10314747,
+  "common": 21824800,
+  "dsm": 22530597,
+  "above": 1112549,
+  "outside_dsm": 2855713,
+  "dsm_only": 705797,
+  "above_p95_m": 30.5069,
+  "above_max_m": 113.5271,
+  "above_1m": 206044,
+  "above_1m_no_ground": 205483,
+  "min_m": 225.8077392578125,
+  "max_m": 728.6846923828125,
+  "sites": {
+    "A": {
+      "tin": 40000,
+      "dsm": 39893,
+      "above": 224
+    },
+    "B": {
+      "tin": 40000,
+      "dsm": 39991,
+      "above": 5
+    },
+    "C": {
+      "tin": 15853,
+      "dsm": 39985,
+      "above": 2910
+    },
+    "D": {
+      "tin": 40000,
+      "dsm": 38411,
+      "above": 332
+    }
+  }
+}

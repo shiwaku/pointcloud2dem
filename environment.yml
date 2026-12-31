@@ -1,0 +1,14 @@
+name: pointcloud2dem
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - gmt=6.6.*
+  - gdal>=3.11,<4
+  - libgdal-netcdf
+  - libpdal-core=2.10.*
+  - laspy=2.6.*
+  - numpy>=1.26,<3
+  - pyproj>=3.6,<4
+  - rasterio>=1.4,<2
