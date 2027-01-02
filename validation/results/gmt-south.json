@@ -1,0 +1,168 @@
+{
+  "south_y_m": 12000.25,
+  "south_row": {
+    "four": {
+      "inside": 6616,
+      "valid": 6528,
+      "missing": 88,
+      "common": 6347,
+      "above": 200,
+      "above_1m": 115,
+      "above_10m": 4,
+      "max_dem_minus_dsm_m": 11.12222
+    },
+    "six": {
+      "inside": 6616,
+      "valid": 6614,
+      "missing": 2,
+      "common": 6429,
+      "above": 66,
+      "above_1m": 0,
+      "above_10m": 0,
+      "max_dem_minus_dsm_m": 0.34317
+    }
+  },
+  "town": {
+    "four": {
+      "inside": 21004322,
+      "valid": 20990717,
+      "missing": 13605,
+      "common": 19969756,
+      "above": 891775,
+      "above_1m": 653,
+      "above_10m": 4,
+      "max_dem_minus_dsm_m": 11.12222
+    },
+    "six": {
+      "inside": 21004322,
+      "valid": 20990803,
+      "missing": 13519,
+      "common": 19969838,
+      "above": 891638,
+      "above_1m": 538,
+      "above_10m": 0,
+      "max_dem_minus_dsm_m": 5.90588
+    }
+  },
+  "gained": 86,
+  "lost": 0,
+  "sites_above_10m": [
+    {
+      "x": -70271.75,
+      "y": 12000.25,
+      "dsm_m": 495.65,
+      "four_m": 506.77222,
+      "six_m": 495.58624,
+      "four_minus_dsm_m": 11.12222,
+      "six_minus_dsm_m": -0.06375,
+      "tin_edge": true
+    },
+    {
+      "x": -69331.75,
+      "y": 12000.25,
+      "dsm_m": 450.43,
+      "four_m": 460.9043,
+      "six_m": 450.36429,
+      "four_minus_dsm_m": 10.4743,
+      "six_minus_dsm_m": -0.0657,
+      "tin_edge": true
+    },
+    {
+      "x": -69332.25,
+      "y": 12000.25,
+      "dsm_m": 451.01,
+      "four_m": 461.17911,
+      "six_m": 450.77255,
+      "four_minus_dsm_m": 10.1691,
+      "six_minus_dsm_m": -0.23746,
+      "tin_edge": true
+    },
+    {
+      "x": -70032.75,
+      "y": 12000.25,
+      "dsm_m": 505.49,
+      "four_m": 515.58466,
+      "six_m": 499.63892,
+      "four_minus_dsm_m": 10.09467,
+      "six_minus_dsm_m": -5.85107,
+      "tin_edge": true
+    }
+  ],
+  "tin_edge": {
+    "marked": 25756,
+    "south_marked_above_1m": 115,
+    "absolute_dem_changes": [
+      {
+        "threshold_m": 0.0001,
+        "changed": 15200,
+        "marked": 14690
+      },
+      {
+        "threshold_m": 0.1,
+        "changed": 7546,
+        "marked": 7546
+      },
+      {
+        "threshold_m": 1.0,
+        "changed": 4436,
+        "marked": 4436
+      }
+    ],
+    "max_unmarked_change_m": 0.030884
+  },
+  "grid": {
+    "crs": "EPSG:6677",
+    "width": 7002,
+    "height": 4877,
+    "transform": [
+      0.5,
+      0.0,
+      -71500.5,
+      0.0,
+      -0.5,
+      14438.0
+    ]
+  },
+  "n03": {
+    "file": "N03-20260101_11_GML.zip",
+    "layer": "N03-20260101_11",
+    "source_crs": "EPSG:6668",
+    "prefectures": [
+      "11"
+    ],
+    "municipalities": [
+      "11362"
+    ],
+    "selected_codes": [
+      "11362"
+    ],
+    "skipped_uncoded_features": 0
+  },
+  "before_clipping": {
+    "four": {
+      "inside": 34148754,
+      "valid": 24680513,
+      "missing": 9468241,
+      "common": 21824800,
+      "above": 1112549,
+      "above_1m": 206044,
+      "above_10m": 144426,
+      "max_dem_minus_dsm_m": 113.52713
+    },
+    "six": {
+      "inside": 34148754,
+      "valid": 25388820,
+      "missing": 8759934,
+      "common": 22112839,
+      "above": 1330274,
+      "above_1m": 421352,
+      "above_10m": 339102,
+      "max_dem_minus_dsm_m": 113.52713
+    }
+  },
+  "ground_points": {
+    "four": 17240747,
+    "09jc621": 8644553,
+    "09jc622": 6273855
+  }
+}

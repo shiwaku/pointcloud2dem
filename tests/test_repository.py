@@ -92,9 +92,48 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn("-I0.5", cmds[0])
         self.assertIn("-E-9999", cmds[0])
         self.assertIn("-i1,2,3", cmds[0])
+        self.assertIn("-N", cmds[0])
+        self.assertIn("-bo3I", cmds[0])
         self.assertIn("-R-71500/-68000/12000/14437.5", cmds[0])
         tr = cmds[-1].index("-tr")
         self.assertEqual(cmds[-1][tr + 1 : tr + 6], ["0.5", "0.5", "-tap", "-r", "bilinear"])
+
+    def test_minano_southern_boundary(self):
+        r = result("gmt-south.json")
+        clip = result("clip-11362.json")
+        original = result("gmt-05m.json")
+        self.assertEqual((r["grid"], r["n03"]), (clip["grid"], clip["n03"]))
+        self.assertEqual(r["ground_points"]["four"], original["ground_points"])
+        self.assertEqual(sum(r["ground_points"].values()), 32_159_155)
+        self.assertEqual(r["before_clipping"]["four"]["above_1m"], original["above_1m"])
+        self.assertEqual(r["town"]["four"]["valid"], clip["products"]["dem"]["after"])
+        self.assertEqual(
+            r["town"]["six"]["valid"] - r["town"]["four"]["valid"], r["gained"] - r["lost"]
+        )
+        for area in ("town", "south_row"):
+            four, six = r[area]["four"], r[area]["six"]
+            self.assertEqual(four["inside"], six["inside"])
+            self.assertEqual(four["above_1m"] - six["above_1m"], 115)
+            for data in (four, six):
+                self.assertEqual(data["missing"] + data["valid"], data["inside"])
+                self.assertLessEqual(data["above"], data["common"])
+        row = r["south_row"]
+        self.assertEqual((row["four"]["missing"], row["six"]["missing"]), (88, 2))
+        self.assertEqual((row["four"]["above_1m"], row["six"]["above_1m"]), (115, 0))
+        self.assertEqual(r["south_y_m"], 12000.25)
+        self.assertEqual(len(r["sites_above_10m"]), 4)
+        for site in r["sites_above_10m"]:
+            self.assertEqual(site["y"], r["south_y_m"])
+            self.assertTrue(site["tin_edge"])
+            self.assertGreater(site["four_m"] - site["dsm_m"], 10)
+            self.assertLess(site["six_m"], site["dsm_m"])
+        qa = r["tin_edge"]
+        self.assertLessEqual(qa["marked"], original["tin_edge_cells"])
+        self.assertEqual(qa["south_marked_above_1m"], row["four"]["above_1m"])
+        self.assertLess(qa["max_unmarked_change_m"], 0.1)
+        for item in qa["absolute_dem_changes"]:
+            if item["threshold_m"] >= 0.1:
+                self.assertEqual(item["marked"], item["changed"])
 
     def test_tokyo_seam_results(self):
         r = result("gmt-seams.json")
