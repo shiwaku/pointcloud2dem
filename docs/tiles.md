@@ -10,6 +10,7 @@
 | `output/saitama_gmt_05m/dsm/` | 同じ格子の DSM 1 枚 |
 | `output/minano_11362/dem/` または `dsm/` | 皆野町で切り出した各 1 枚 |
 | `output/tokyo-seams/dem/` | 東京の隣接する DEM 12 枚 |
+| `output/padded/clipped/dem/` または `clipped/dsm/` | 汎用 CLI で作成し、皆野町で切り出した各 4 枚 |
 
 入力はサブフォルダも検索されるため、DEM・DSM・`qa/` を含む親フォルダは渡さない。点数やマスクも TIFF として取り込まれてしまう。出力先も面ごとに分ける。同一ファイル名で標高を更新した場合は、新しい出力先を使う。検証版の再開判定は入力のパス一覧を使うため、ファイル名を変えず中身を置き換えたことを検出できない。
 
@@ -112,3 +113,64 @@ python output/tiles-check/tool/scripts/verify_tiles.py \
 | 東京 DEM 12 枚 | 1,296 | 1,296 | 0 | 0 | 0.0034 m | 0.0232 m | 0.6668 m |
 
 再投影と補間により元のセル中心とタイル画素の中心がずれる。高さが急変する DSM や欠測の境界では影響が大きい。**元のセル最高値や欠測範囲を使う解析には COG を使う。** 3 形式の詳細と標本数は[集計 JSON](../validation/results/dem2tiles.json)を参照。
+
+## 5. 1,024 枚に分けた後で皆野町を切り出す
+
+埼玉県の 4 図郭から作成した DEM と DSM をそれぞれ 32 列 × 32 行に分け、国土数値情報 N03（2026 年版）の皆野町（11362）で切り出した。行政区域の形状は簡略化せず、セルの中心で判定した。一括版には各面 1 枚、分割版には各面 1,024 枚のクリッピング済み COG を使った。
+
+以下の例では、[README の埼玉県の手順](../README.md#埼玉県の点群から-dem-と-dsm-を作成する)で作成した COG と、2 節でビルドした Docker イメージを使う。出力先には新しいフォルダを指定する。
+
+```bash
+set -eu
+python -m validation.clip_tiles prepare \
+  --dem output/saitama_gmt_05m/dem/dem_gmt.tif \
+  --dsm output/saitama_gmt_05m/dsm/dsm.tif \
+  --n03 input/N03-20260101_11_GML.zip --out output/clip-tiles
+
+root="$PWD/output/clip-tiles"
+for variant in one many; do
+  for surface in dem dsm; do
+    dest="$root/tiles/$variant/$surface"
+    mkdir -p "$dest"
+    docker run --rm --network none --cpus=6 -e JOBS=4 \
+      --mount "type=bind,source=$root/$variant/$surface,target=/input,readonly" \
+      --mount "type=bind,source=$dest,target=/output" \
+      dem2tiles:6184989
+  done
+done
+python -m validation.clip_tiles check output/clip-tiles
+```
+
+1,024 枚のうち、596 枚が区域内、75 枚が一部だけ区域内、353 枚が区域外だった。区域外の 353 枚は、すべてのセルを欠測として残した。各面の全 34,148,754 セルで、格子、区域マスク、標高の有効範囲と値が一括版と一致した。切り出し後の有効セル数は DEM が 20,990,717、DSM が 19,973,051 だった。
+
+| 面 | Terrain-RGB | Terrarium | 地理院標高タイル | 比較したタイル数 |
+|---|---:|---:|---:|---:|
+| DEM | 176 | 176 | 574 | 926 |
+| DSM | 176 | 176 | 574 | 926 |
+
+同じ形式の一括版と分割版を比較すると、計 1,852 枚すべてで XYZ の一覧、復号後の欠測位置と標高が一致した。形式ごとに画素数や標高の表現方法が異なるため、異なる形式の値を直接比較した結果とは区別する。[検証結果の JSON](../validation/results/clip-tiles.json) に、原本のハッシュ値と各形式の有効画素数も記載した。
+
+## 6. 点群を分割処理してからタイル化する
+
+5 節では補間後の COG を 1,024 枚に切り分けた。ここでは[汎用 CLI で点群を処理する段階から 4 分割](workflow.md#5-公開点群での比較)し、皆野町の範囲を切り出した。分割位置は原本の図郭境界と異なる。
+
+`--grid-margin 1` で従来の検証用コマンドと同じ範囲にそろえ、5 節の一括版と比較する。5 節の出力先に `tiles/padded/` がない状態で次のコマンドを実行する。
+
+```bash
+set -eu
+root="$PWD/output/clip-tiles"
+mkdir "$root/tiles/padded"
+for surface in dem dsm; do
+  dest="$root/tiles/padded/$surface"
+  mkdir "$dest"
+  docker run --rm --network none --cpus=6 -e JOBS=4 \
+    --mount "type=bind,source=$PWD/output/padded/clipped/$surface,target=/input,readonly" \
+    --mount "type=bind,source=$dest,target=/output" \
+    dem2tiles:6184989
+  python -m validation.clip_tiles compare "$root/tiles/one/$surface" "$dest"
+done
+```
+
+切り出し後の DEM と DSM は各 4 枚で、タイル化する前の全 34,148,754 セルが従来の一括版と一致した。タイル化後も、各面 926 枚、計 1,852 枚で XYZ、復号後の有効マスクと標高が一致した。
+
+外周の余白を除いた 7,000 列 × 4,875 行でも、同じ範囲の一括版と 4 分割版は全 1,852 枚で一致した。**余白の有無が異なる出力同士では、タイル化後の画素に差が生じた。** 外周がすべて欠測でも、再投影に使う範囲の違いが結果に影響する。再現時には比較対象の格子をそろえる。[検証値の一覧](../validation/results/workflow.json)に、余白の有無ごとに集計した有効画素数を記載した。

@@ -152,6 +152,83 @@ class RepositoryTests(unittest.TestCase):
             self.assertEqual(stats["lost"] + stats["extra"] + stats["changed"], 0)
             self.assertLessEqual(stats["max_abs_m"], 0.0001)
 
+    def test_adaptive_boundaries_and_missing_sheets(self):
+        r = result("gmt-layout.json")
+        for key, size, errors in (("full", 20, 4), ("hole", 19, 325), ("notch", 17, 12)):
+            with self.subTest(layout=key):
+                case = r[key]
+                self.assertTrue(case["passed"])
+                self.assertEqual(case["scope"], "all_cells")
+                self.assertEqual(case["output_sheets"], size)
+                self.assertEqual(size + len(case["excluded"]), 20)
+                self.assertEqual((case["unassigned"], case["duplicates"]), (0, 0))
+                self.assertEqual(case["cells"], 800 * 600 * size)
+                before = case["rounds"][0]["reference_errors"]
+                self.assertEqual(sum(s["changed"] for s in before.values()), errors)
+                self.assertEqual(set(case["rounds"][1]["retried"]), set(before))
+                after = case["final"]
+                self.assertEqual(after["cells"], case["cells"])
+                self.assertEqual(after["lost"] + after["extra"] + after["changed"], 0)
+                self.assertLessEqual(after["max_abs_m"], 0.0001)
+        local = r["local"]
+        self.assertEqual(local["scope"], "shared_nodes_only")
+        self.assertNotIn("final", local)
+        self.assertEqual(local["rounds"][0]["edge_errors"], {})
+        self.assertEqual(
+            local["independent_check_after_run"][0], r["full"]["rounds"][0]["reference_errors"]
+        )
+
+    def test_clipped_sheets_and_decoded_tiles(self):
+        r = result("clip-tiles.json")
+        one = result("clip-11362.json")
+        self.assertEqual(r["n03"], one["n03"])
+        self.assertEqual(r["n03_source"]["version"], "20260101")
+        self.assertEqual(sum(r["categories"].values()), r["sheets"])
+        self.assertEqual(r["sheets"], 1024)
+        self.assertEqual(r["qa"]["cells"], one["grid"]["width"] * one["grid"]["height"])
+        for product in ("dem", "dsm"):
+            item = r[product]
+            self.assertEqual(item["cells"], r["qa"]["cells"])
+            self.assertEqual(item["all_nodata"], r["categories"]["outside"])
+            for metric in ("before", "after", "removed"):
+                self.assertEqual(item[metric], one["products"][product][metric])
+            formats = r["tiles"][product]
+            self.assertEqual(sum(f["tiles"] for f in formats.values()), 926)
+            for name, data in formats.items():
+                size = 256 if name == "gsidem" else 512
+                self.assertEqual(data["pixels"], data["tiles"] * size**2)
+                self.assertTrue(0 < data["valid"] <= data["pixels"])
+
+    def test_workflow_reference_surfaces_and_tile_counts(self):
+        data = result("workflow.json")
+        legacy = result("clip-tiles.json")
+        self.assertEqual(data["dem2tiles_commit"], legacy["dem2tiles_commit"])
+        self.assertEqual(data["town"], "11362")
+        full = data["saitama_with_margin"]
+        self.assertEqual(full["town_tiles_vs_legacy"], legacy["tiles"])
+        self.assertEqual(full["grid"], result("clip-11362.json")["grid"])
+        self.assertEqual(full["files"], ["09jc521", "09jc523", "09jc522", "09jc524"])
+        self.assertEqual(full["points"], 234_672_435)
+        core = data["saitama"]
+        self.assertEqual(core["files"], full["files"])
+        self.assertEqual(core["points"], full["points"])
+        for product in ("dem", "dsm"):
+            parts = core["town_tiles_vs_single"][product]
+            self.assertEqual(sum(v["tiles"] for v in parts.values()), 926)
+        for area, key, margin in (
+            (core, "vs_single", 0),
+            (core, "single_vs_legacy_core", 0),
+            (full, "vs_legacy", 1),
+            (data["tokyo"], "vs_single", 0),
+        ):
+            grid, stats = area["grid"], area[key]
+            self.assertEqual(area["grid_margin"], margin)
+            self.assertEqual(stats["cells"], grid["width"] * grid["height"])
+            self.assertEqual(area["seams"]["cells"], stats["cells"])
+            self.assertEqual(area["seams"]["max_abs_m"], 0)
+            self.assertTrue({"dem", "dsm"} <= set(stats["layers"]))
+            self.assertEqual(stats["lost"] + stats["extra"] + stats["different"], 0)
+
     def test_dem2tiles_results(self):
         r = result("dem2tiles.json")
         self.assertEqual(r["saitama"]["dem_1024"]["inputs"], 1024)
