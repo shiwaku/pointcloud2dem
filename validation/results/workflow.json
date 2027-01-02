@@ -1,0 +1,267 @@
+{
+  "tokyo": {
+    "files": [
+      "09LD1853",
+      "09LD1854",
+      "09LD1863",
+      "09LD1864"
+    ],
+    "points": 19531355,
+    "grid": {
+      "crs": "EPSG:6677",
+      "width": 1600,
+      "height": 1200,
+      "transform": [
+        0.5,
+        0.0,
+        -6800.0,
+        0.0,
+        -0.5,
+        -34500.0
+      ]
+    },
+    "block_size": [
+      800,
+      600
+    ],
+    "grid_margin": 0,
+    "seams": {
+      "cells": 1920000,
+      "lost": 0,
+      "extra": 0,
+      "changed": 0,
+      "max_abs_m": 0.0
+    },
+    "vs_single": {
+      "cells": 1920000,
+      "layers": [
+        "dem",
+        "dsm",
+        "count",
+        "status"
+      ],
+      "lost": 0,
+      "extra": 0,
+      "different": 0
+    }
+  },
+  "saitama": {
+    "files": [
+      "09jc521",
+      "09jc523",
+      "09jc522",
+      "09jc524"
+    ],
+    "points": 234672435,
+    "grid": {
+      "crs": "EPSG:6677",
+      "width": 7000,
+      "height": 4875,
+      "transform": [
+        0.5,
+        0.0,
+        -71500.0,
+        0.0,
+        -0.5,
+        14437.5
+      ]
+    },
+    "block_size": [
+      3500,
+      2500
+    ],
+    "grid_margin": 0,
+    "seams": {
+      "cells": 34125000,
+      "lost": 0,
+      "extra": 0,
+      "changed": 0,
+      "max_abs_m": 0.0
+    },
+    "single_vs_legacy_core": {
+      "cells": 34125000,
+      "layers": [
+        "dem",
+        "dsm",
+        "ground",
+        "mask",
+        "minano_dem",
+        "minano_dsm"
+      ],
+      "lost": 0,
+      "extra": 0,
+      "different": 0
+    },
+    "vs_single": {
+      "cells": 34125000,
+      "layers": [
+        "dem",
+        "dsm",
+        "ground",
+        "status",
+        "mask",
+        "minano_dem",
+        "minano_dsm"
+      ],
+      "lost": 0,
+      "extra": 0,
+      "different": 0
+    },
+    "town_tiles_vs_single": {
+      "dem": {
+        "mapbox": {
+          "tiles": 176,
+          "pixels": 46137344,
+          "valid": 30132225
+        },
+        "terrarium": {
+          "tiles": 176,
+          "pixels": 46137344,
+          "valid": 30132225
+        },
+        "gsidem": {
+          "tiles": 574,
+          "pixels": 37617664,
+          "valid": 30138169
+        }
+      },
+      "dsm": {
+        "mapbox": {
+          "tiles": 176,
+          "pixels": 46137344,
+          "valid": 28745287
+        },
+        "terrarium": {
+          "tiles": 176,
+          "pixels": 46137344,
+          "valid": 28745287
+        },
+        "gsidem": {
+          "tiles": 574,
+          "pixels": 37617664,
+          "valid": 28967253
+        }
+      }
+    },
+    "sensitivity": {
+      "threshold_m": 0.0001,
+      "rounding_only": {
+        "cells": 34125000,
+        "lost": 0,
+        "extra": 0,
+        "changed": 722,
+        "max_abs_m": 0.03173828125
+      },
+      "file_order_only": {
+        "cells": 34125000,
+        "lost": 0,
+        "extra": 0,
+        "changed": 390,
+        "max_abs_m": 0.049102783203125
+      },
+      "block_order": {
+        "cells": 34125000,
+        "lost": 0,
+        "extra": 0,
+        "changed": 417,
+        "max_abs_m": 0.049102783203125,
+        "different": 426
+      }
+    }
+  },
+  "saitama_with_margin": {
+    "files": [
+      "09jc521",
+      "09jc523",
+      "09jc522",
+      "09jc524"
+    ],
+    "points": 234672435,
+    "grid": {
+      "crs": "EPSG:6677",
+      "width": 7002,
+      "height": 4877,
+      "transform": [
+        0.5,
+        0.0,
+        -71500.5,
+        0.0,
+        -0.5,
+        14438.0
+      ]
+    },
+    "block_size": [
+      3500,
+      2500
+    ],
+    "grid_margin": 1,
+    "seams": {
+      "cells": 34148754,
+      "lost": 0,
+      "extra": 0,
+      "changed": 0,
+      "max_abs_m": 0.0
+    },
+    "vs_legacy": {
+      "cells": 34148754,
+      "layers": [
+        "dem",
+        "dsm",
+        "mask",
+        "minano_dem",
+        "minano_dsm",
+        "ground_count",
+        "dem_status",
+        "dem_above_dsm",
+        "dem_without_dsm",
+        "dsm_minus_dem"
+      ],
+      "lost": 0,
+      "extra": 0,
+      "different": 0
+    },
+    "town_tiles_vs_legacy": {
+      "dem": {
+        "mapbox": {
+          "tiles": 176,
+          "pixels": 46137344,
+          "valid": 30132249
+        },
+        "terrarium": {
+          "tiles": 176,
+          "pixels": 46137344,
+          "valid": 30132249
+        },
+        "gsidem": {
+          "tiles": 574,
+          "pixels": 37617664,
+          "valid": 30138197
+        }
+      },
+      "dsm": {
+        "mapbox": {
+          "tiles": 176,
+          "pixels": 46137344,
+          "valid": 28746899
+        },
+        "terrarium": {
+          "tiles": 176,
+          "pixels": 46137344,
+          "valid": 28746899
+        },
+        "gsidem": {
+          "tiles": 574,
+          "pixels": 37617664,
+          "valid": 28969109
+        }
+      }
+    },
+    "sampled_resources": {
+      "elapsed_s": 243.563,
+      "peak_rss_sampled_bytes": 3706888192,
+      "peak_point_workspace_sampled_bytes": 2174107197
+    }
+  },
+  "town": "11362",
+  "dem2tiles_commit": "618498906954a1d2b8e999e8dfbd4b412bf64459"
+}

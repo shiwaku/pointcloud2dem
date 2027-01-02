@@ -1,0 +1,87 @@
+{
+  "dem": {
+    "cells": 34148754,
+    "valid": 20990717,
+    "before": 24680513,
+    "after": 20990717,
+    "removed": 3689796,
+    "all_nodata": 353
+  },
+  "dsm": {
+    "cells": 34148754,
+    "valid": 19973051,
+    "before": 22530597,
+    "after": 19973051,
+    "removed": 2557546,
+    "all_nodata": 353
+  },
+  "qa": {
+    "cells": 34148754,
+    "valid": 34148754
+  },
+  "sheets": 1024,
+  "categories": {
+    "inside": 596,
+    "partial": 75,
+    "outside": 353
+  },
+  "n03": {
+    "file": "N03-20260101_11_GML.zip",
+    "layer": "N03-20260101_11",
+    "source_crs": "EPSG:6668",
+    "prefectures": [
+      "11"
+    ],
+    "municipalities": [
+      "11362"
+    ],
+    "selected_codes": [
+      "11362"
+    ],
+    "skipped_uncoded_features": 0
+  },
+  "n03_source": {
+    "version": "20260101",
+    "sha256": {
+      "N03-20260101_11_GML.zip": "f45239da019b4c77330a752031b758d3a6125c6a6ff49fe4e0be930857ab3643"
+    }
+  },
+  "tiles": {
+    "dem": {
+      "mapbox": {
+        "tiles": 176,
+        "pixels": 46137344,
+        "valid": 30132249
+      },
+      "terrarium": {
+        "tiles": 176,
+        "pixels": 46137344,
+        "valid": 30132249
+      },
+      "gsidem": {
+        "tiles": 574,
+        "pixels": 37617664,
+        "valid": 30138197
+      }
+    },
+    "dsm": {
+      "mapbox": {
+        "tiles": 176,
+        "pixels": 46137344,
+        "valid": 28746899
+      },
+      "terrarium": {
+        "tiles": 176,
+        "pixels": 46137344,
+        "valid": 28746899
+      },
+      "gsidem": {
+        "tiles": 574,
+        "pixels": 37617664,
+        "valid": 28969109
+      }
+    }
+  },
+  "dem2tiles_commit": "618498906954a1d2b8e999e8dfbd4b412bf64459",
+  "image": "sha256:352403e191e3bb661286a36f605776b0b4cb29617794914c0a65c08b10fbf58c"
+}

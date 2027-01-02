@@ -113,6 +113,56 @@ class ClipTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.run_clip(prefectures=["01"])
 
+    def test_batch_matches_one_clip_with_different_names_and_nested_files(self):
+        from validation.clip_tiles import compare_rasters, split
+
+        one = self.root / "one"
+        self.run_clip(dsm=self.dsm, out=one, municipalities=["01101"])
+        dem, dsm = self.root / "dem", self.root / "dsm"
+        split(self.dem, dem, 4)
+        split(self.dsm, dsm, 4)
+        for path in dsm.rglob("*.tif"):
+            path.rename(path.with_name("surface_" + path.stem + ".TIFF"))
+        r = self.run_clip(dem=dem, dsm=dsm, municipalities=["01101"])
+        self.assertEqual(len(r["sheets"]), 16)
+        self.assertEqual(r["inside_cells"], 12)
+        self.assertEqual({s["area"] for s in r["sheets"]}, {"inside", "partial", "outside"})
+        self.assertGreater(r["products"]["dem"]["all_nodata"], 0)
+        self.assertEqual(len(r["n03_source"]["sha256"][self.n03.name]), 64)
+        for key in ("dem", "dsm", "qa"):
+            single = one / key / ("clip_mask.tif" if key == "qa" else f"{key}.tif")
+            files = sorted((self.out / key).glob("*.tif"))
+            self.assertEqual(len(files), 16)
+            stats = compare_rasters(single, files)
+            if key != "qa":
+                self.assertEqual(stats["valid"], r["products"][key]["after"])
+        outside = next(s for s in r["sheets"] if s["area"] == "outside")
+        with rasterio.open(self.out / "dem" / outside["file"]) as ds:
+            self.assertFalse(ds.read_masks(1).any())
+
+    def test_batch_rejects_overlap_misalignment_and_output_within_inputs(self):
+        root = self.root / "pieces"
+        root.mkdir()
+        self.write_raster(root / "a.tif", self.z)
+        with self.assertRaisesRegex(ValueError, "入力フォルダ"):
+            self.run_clip(dem=root, out=root / "bad", municipalities=["01101"])
+        for origin, error in ((0, "重複"), (3, "重複"), (8.25, "格子")):
+            with self.subTest(origin=origin):
+                self.write_raster(root / "b.tif", self.z, origin)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.run_clip(dem=root, municipalities=["01101"])
+                self.assertFalse(self.out.exists())
+
+    def test_batch_accepts_empty_sheets_but_not_a_wholly_empty_selection(self):
+        root = self.root / "pieces"
+        root.mkdir()
+        self.write_raster(root / "a.tif", np.full_like(self.z, -9999))
+        self.write_raster(root / "b.tif", self.z, 8)
+        with self.assertRaisesRegex(ValueError, "有効な標高"):
+            self.run_clip(dem=root, municipalities=["01101"])
+        self.assertFalse(self.out.exists())
+        self.assertFalse(list(self.root.glob(".clip-*")))
+
     def test_prefecture_combines_all_its_areas(self):
         r = self.run_clip(prefectures=["01"])
         self.assertEqual(r["n03"]["selected_codes"], ["01101", "01102"])

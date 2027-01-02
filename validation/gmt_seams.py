@@ -11,6 +11,8 @@ import numpy as np
 import rasterio
 from rasterio.transform import from_origin
 
+from pointcloud2dem.partition import compare, differs
+
 from .gmt_saitama import NODATA, STEP, cog, command, dem_commands
 
 # 09LD1853～1896 のうち東西 4 × 南北 5 図郭。単位は m。
@@ -20,7 +22,6 @@ COLS, ROWS = int(WIDTH / STEP), int(HEIGHT / STEP)
 SHEETS = tuple(product(range(5), range(4)))
 TARGETS = tuple(product(range(4), range(3)))
 OFFSET = 100
-TOLERANCE = 0.0001
 
 
 def name(key):
@@ -42,9 +43,9 @@ def neighbors(key, expand=False):
     return [(r, c) for r, c in SHEETS if row - 1 <= r <= row + 2 and col - 1 <= c <= col + 2]
 
 
-def extract(folder, work):
+def extract(folder, work, sheets=SHEETS):
     files = {}
-    expected = {name(key) for key in SHEETS}
+    expected = {name(key) for key in sheets}
     for path in folder.rglob("*"):
         stem = path.stem.upper()
         if stem in expected and path.is_file() and path.suffix.lower() in (".las", ".laz"):
@@ -56,7 +57,7 @@ def extract(folder, work):
     work.mkdir()
     total = ground = 0
     missing_crs = []
-    for key in SHEETS:
+    for key in sheets:
         stem = name(key)
         path = files[stem]
         west, east, south, north = region(key, 0)
@@ -91,7 +92,7 @@ def extract(folder, work):
                 ground += len(ids)
                 start += len(block)
             total += start
-    if (total, ground) != (118_354_472, 25_045_004):
+    if set(sheets) == set(SHEETS) and (total, ground) != (118_354_472, 25_045_004):
         raise ValueError(f"東京都の検証点数と不一致: 全 {total} 点、地盤 {ground} 点")
     return {"points": total, "ground": ground, "assumed_epsg_6677": missing_crs}
 
@@ -125,25 +126,6 @@ def read_grid(folder, bounds, *, nodes=False):
         if data.shape != shape or not np.isfinite(data).all():
             raise ValueError(f"照合用の範囲または標高が不正: {path}")
     return data
-
-
-def compare(reference, candidate):
-    if reference.shape != candidate.shape:
-        raise ValueError("比較する格子の寸法が異なります。")
-    valid, found = reference != NODATA, candidate != NODATA
-    both = valid & found
-    delta = np.abs(reference[both] - candidate[both])
-    return {
-        "cells": reference.size,
-        "lost": int((valid & ~found).sum()),
-        "extra": int((~valid & found).sum()),
-        "changed": int((delta > TOLERANCE).sum()),
-        "max_abs_m": float(delta.max(initial=0)),
-    }
-
-
-def differs(stats):
-    return any(stats[k] for k in ("lost", "extra", "changed"))
 
 
 def edge_errors(grids):
