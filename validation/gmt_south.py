@@ -3,7 +3,6 @@
 import argparse
 import json
 import os
-import tempfile
 from pathlib import Path
 
 import laspy
@@ -11,6 +10,7 @@ import numpy as np
 import rasterio
 
 from pointcloud2dem.clip import clip
+from pointcloud2dem.workspace import workspace
 
 from . import gmt_saitama as gmt
 
@@ -226,7 +226,7 @@ def main():
         sources = gmt.resolve_sheets(args.folder)
         south = resolve_south(args.south)
         out.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=out.parent, prefix=".south-") as tmp:
+        with workspace(out.parent, ".south-") as tmp:
             work = Path(tmp)
             gmt.build_dem(sources, work)
             gmt.export(work, gmt.build_surface(sources, work, args.pdal), work / "base")
