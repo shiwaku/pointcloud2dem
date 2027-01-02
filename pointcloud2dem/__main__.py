@@ -28,6 +28,8 @@ DEFAULTS = {
     "exclude_classes": [7, 18],
     "dsm_classes": None,
     "max_radius": 2,
+    "check_duplicate_xy": False,
+    "duplicate_xy": "keep",
 }
 
 
@@ -75,6 +77,21 @@ def settings(args):
         if len(dims) not in (1, 2) or not all(str(n).isdigit() and int(n) > 0 for n in dims):
             raise ValueError("--block-size は正のセル数を 1 つまたは列数,行数で指定してください。")
         cfg["block_size"] = [int(dims[0]), int(dims[-1])]
+    if cfg["duplicate_xy"] not in ("keep", "min", "max"):
+        raise ValueError("--duplicate-xy は keep、min または max です。")
+    if type(cfg["check_duplicate_xy"]) is not bool:
+        raise ValueError("check_duplicate_xy には真偽値を指定してください。")
+    xy_requested = (
+        args.check_duplicate_xy
+        or args.duplicate_xy
+        or (args.config and (cfg["check_duplicate_xy"] or cfg["duplicate_xy"] != "keep"))
+    )
+    if args.inspect and xy_requested:
+        raise ValueError(
+            "同じ XY の点検・標高の指定は --inspect を外して DEM 作成時に行ってください。"
+        )
+    if "dem" not in cfg["products"] and xy_requested:
+        raise ValueError("同じ XY の地盤点を点検するには DEM を指定してください。")
     if type(cfg["grid_margin"]) is not int or cfg["grid_margin"] not in (0, 1):
         raise ValueError("--grid-margin には 0 または 1 を指定してください。")
     if not isinstance(cfg["max_radius"], int) or cfg["max_radius"] < 0:
@@ -204,6 +221,17 @@ def parser():
         "--grid-margin", type=int, choices=(0, 1), help="全体の外周に加える欠測セル数。既定は 0"
     )
     p.add_argument("--max-radius", type=int, help="参照する周辺区画の最大周数。既定は 2")
+    p.add_argument(
+        "--check-duplicate-xy",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="同じ XY の地盤点に標高差がある場合、DEM に及ぶ影響を点検",
+    )
+    p.add_argument(
+        "--duplicate-xy",
+        choices=("keep", "min", "max"),
+        help="同じ XY の地盤点の標高。既定は原本のまま。min は最低値、max は最高値",
+    )
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--inspect", action="store_true", help="原本の点検のみ")
     mode.add_argument("--dry-run", action="store_true", help="再利用・再処理の計画だけを表示")

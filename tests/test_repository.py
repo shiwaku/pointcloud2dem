@@ -135,6 +135,48 @@ class RepositoryTests(unittest.TestCase):
             if item["threshold_m"] >= 0.1:
                 self.assertEqual(item["marked"], item["changed"])
 
+    def test_tokyo_workflow(self):
+        data = result("tokyo-workflow.json")
+        original, many = data["original"], data["subdivided"]
+        self.assertEqual((original["input"]["files"], many["input"]["files"]), (20, 310))
+        for sample in (original, many):
+            self.assertEqual(sample["input"]["points"], 118_354_472)
+            self.assertEqual(sample["input"]["ground"], 25_045_004)
+            self.assertTrue(sample["shared_nodes"]["passed"])
+            self.assertFalse(sample["without_reference"]["passed"])
+        trial = original["without_reference"]
+        self.assertEqual(trial["checked_cells"], 9_600_000)
+        self.assertEqual(trial["dem"]["changed"], 4)
+        self.assertEqual(trial["duplicate_xy"]["detected"], 4)
+        self.assertEqual(trial["duplicate_xy"]["flagged"], 8)
+        self.assertEqual(trial["duplicate_xy"]["range_errors"], 0)
+        self.assertEqual(original["duplicate_xy"]["conflicting_xy"], 3)
+        self.assertEqual(original["rounds"]["processed_per_round"], [20, 1, 1])
+        self.assertEqual(original["radius_2"]["unresolved"], 1)
+        self.assertEqual(len(original["resume_radius_3"]["rebuilt"]), 2)
+        self.assertTrue(original["resume_radius_3"]["verified"])
+        self.assertEqual(many["without_reference"]["dem"]["lost"], 11_337)
+        self.assertEqual(many["hull_before"]["missing_inside_hull"], 11_337)
+        self.assertEqual(many["hull_after"]["missing_inside_hull"], 0)
+        self.assertEqual(many["without_reference"]["dem"]["changed"], 985)
+        self.assertEqual(many["rounds"]["max_radius_used"], 7)
+        self.assertEqual(many["unchanged_resume"], {"reuse": 1240})
+        self.assertEqual(sum(many["radius_counts"].values()), 310)
+        self.assertEqual(many["with_reference"], many["with_reference_resumed"])
+        self.assertEqual(many["with_reference_resumed"]["excluded_cells"], 300_000)
+        self.assertEqual(
+            many["with_reference_resumed"]["excluded_valid_in_reference"]["dem"], 181_516
+        )
+        for verified in (
+            original["with_reference"],
+            original["minimum_z"],
+            many["with_reference_resumed"],
+        ):
+            self.assertTrue(verified["passed"])
+            self.assertEqual(verified["checked_cells"] + verified["excluded_cells"], 9_600_000)
+            self.assertLessEqual(verified["dem"]["max_abs"], data["tolerance_m"])
+            self.assertEqual(verified["dem"]["lost"] + verified["dem"]["extra"], 0)
+
     def test_tokyo_seam_results(self):
         r = result("gmt-seams.json")
         self.assertEqual((r["input"]["points"], r["input"]["ground"]), (118_354_472, 25_045_004))

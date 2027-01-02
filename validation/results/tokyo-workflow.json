@@ -1,0 +1,435 @@
+{
+  "tolerance_m": 0.0001,
+  "grid": {
+    "crs": "EPSG:6677",
+    "width": 3200,
+    "height": 3000,
+    "transform": [
+      0.5,
+      0,
+      -6800,
+      0,
+      -0.5,
+      -34500
+    ]
+  },
+  "layers": [
+    "dem",
+    "dsm",
+    "ground_count",
+    "dem_status",
+    "dem_above_dsm",
+    "dem_without_dsm",
+    "dsm_minus_dem"
+  ],
+  "environment": {
+    "os": "Windows",
+    "python": "3.12",
+    "gmt": "6.6.0",
+    "gdal": "3.9.3",
+    "rasterio": "1.4.3",
+    "laspy": "2.6.1",
+    "numpy": "1.26.4"
+  },
+  "original": {
+    "input": {
+      "files": 20,
+      "points": 118354472,
+      "ground": 25045004,
+      "assumed_horizontal_crs": 3
+    },
+    "block_size": [
+      800,
+      600
+    ],
+    "valid": {
+      "dem": 9476308,
+      "dsm": 8916906
+    },
+    "shared_nodes": {
+      "sides": 31,
+      "corners": 24,
+      "passed": true
+    },
+    "without_reference": {
+      "passed": false,
+      "sheets": 20,
+      "checked_cells": 9600000,
+      "excluded_cells": 0,
+      "excluded_valid_in_reference": {
+        "dem": 0,
+        "dsm": 0
+      },
+      "duplicate_xy": {
+        "flagged": 8,
+        "detected": 4,
+        "missed": 0,
+        "exceeds_range": 0,
+        "max_range_error_m": 8.09086486697197e-8,
+        "range_errors": 0
+      },
+      "dem": {
+        "lost": 0,
+        "extra": 0,
+        "different": 19,
+        "changed": 4,
+        "max_abs": 0.012432873249053955
+      },
+      "other_layers_with_differences_above_tolerance_or_mask_changes": {
+        "dsm_minus_dem": {
+          "lost": 0,
+          "extra": 0,
+          "changed": 4
+        }
+      }
+    },
+    "duplicate_xy": {
+      "policy": "keep",
+      "tolerance_m": 0.0001,
+      "repeated_xy": 3,
+      "extra_points": 3,
+      "conflicting_xy": 3,
+      "checked_cells": 9476308,
+      "affected_cells": 8,
+      "max_input_range_m": 0.06599999999999995,
+      "max_range_m": 0.012432843446731567,
+      "affected_blocks": [
+        "tokyo_r00001_c00002",
+        "tokyo_r00004_c00001"
+      ]
+    },
+    "conflicts_by_block": {
+      "tokyo_r00001_c00002": {
+        "affected_cells": 4,
+        "input_range_m": 0.007
+      },
+      "tokyo_r00001_c00003": {
+        "affected_cells": 0,
+        "input_range_m": 0.005
+      },
+      "tokyo_r00004_c00001": {
+        "affected_cells": 4,
+        "input_range_m": 0.066
+      }
+    },
+    "with_reference": {
+      "passed": true,
+      "sheets": 20,
+      "checked_cells": 9600000,
+      "excluded_cells": 0,
+      "excluded_valid_in_reference": {
+        "dem": 0,
+        "dsm": 0
+      },
+      "duplicate_xy": {},
+      "dem": {
+        "lost": 0,
+        "extra": 0,
+        "different": 15,
+        "changed": 0,
+        "max_abs": 4.76837158203125e-7
+      },
+      "other_layers_with_differences_above_tolerance_or_mask_changes": {}
+    },
+    "rounds": {
+      "processed_per_round": [
+        20,
+        1,
+        1
+      ],
+      "max_radius_used": 3,
+      "unresolved": 0
+    },
+    "radius_2": {
+      "processed_per_round": [
+        20,
+        1
+      ],
+      "max_radius_used": 2,
+      "unresolved": 1
+    },
+    "resume_radius_3": {
+      "rebuilt": [
+        "dem/tokyo_r00004_c00001",
+        "qa/tokyo_r00004_c00001"
+      ],
+      "verified": true
+    },
+    "minimum_z": {
+      "passed": true,
+      "sheets": 20,
+      "checked_cells": 9600000,
+      "excluded_cells": 0,
+      "excluded_valid_in_reference": {
+        "dem": 0,
+        "dsm": 0
+      },
+      "duplicate_xy": {
+        "flagged": 8,
+        "detected": 0,
+        "missed": 0,
+        "exceeds_range": 0,
+        "max_range_error_m": 8.09086486697197e-8,
+        "range_errors": 0
+      },
+      "dem": {
+        "lost": 0,
+        "extra": 0,
+        "different": 15,
+        "changed": 0,
+        "max_abs": 4.76837158203125e-7
+      },
+      "other_layers_with_differences_above_tolerance_or_mask_changes": {}
+    },
+    "unchanged_resume": {
+      "reuse": 80
+    }
+  },
+  "subdivided": {
+    "input": {
+      "files": 310,
+      "points": 118354472,
+      "ground": 25045004,
+      "assumed_horizontal_crs": 38
+    },
+    "subdivisions_per_side": 4,
+    "block_size": [
+      200,
+      150
+    ],
+    "one_vs_original_one_dem": {
+      "lost": 0,
+      "extra": 0,
+      "different": 8,
+      "changed": 8,
+      "max_abs": 0.012432873249053955
+    },
+    "shared_nodes": {
+      "sides": 583,
+      "corners": 551,
+      "passed": true
+    },
+    "shared_retries": {
+      "2": {
+        "processed_per_round": [
+          310,
+          32,
+          1
+        ],
+        "max_radius_used": 2,
+        "unresolved": 4
+      },
+      "4": {
+        "processed_per_round": [
+          310,
+          4,
+          2
+        ],
+        "max_radius_used": 4,
+        "unresolved": 2
+      },
+      "8": {
+        "processed_per_round": [
+          310,
+          2
+        ],
+        "max_radius_used": 5,
+        "unresolved": 0
+      }
+    },
+    "without_reference": {
+      "passed": false,
+      "sheets": 310,
+      "checked_cells": 9300000,
+      "excluded_cells": 300000,
+      "excluded_valid_in_reference": {
+        "dem": 181516,
+        "dsm": 0
+      },
+      "duplicate_xy": {
+        "flagged": 8,
+        "detected": 4,
+        "missed": 981,
+        "exceeds_range": 981
+      },
+      "dem": {
+        "lost": 11337,
+        "extra": 0,
+        "different": 1000,
+        "changed": 985,
+        "max_abs": 0.2276005744934082
+      },
+      "other_layers_with_differences_above_tolerance_or_mask_changes": {
+        "dem_status": {
+          "lost": 0,
+          "extra": 0,
+          "changed": 11337
+        },
+        "dem_above_dsm": {
+          "lost": 677,
+          "extra": 0,
+          "changed": 0
+        },
+        "dem_without_dsm": {
+          "lost": 11337,
+          "extra": 0,
+          "changed": 0
+        },
+        "dsm_minus_dem": {
+          "lost": 677,
+          "extra": 0,
+          "changed": 25
+        }
+      }
+    },
+    "hull_before": {
+      "hull_vertices": 37,
+      "checked_cells": 9300000,
+      "excluded_cells": 300000,
+      "missing_inside_hull": 11337,
+      "blocks": {
+        "tokyo_r00000_c00001": 10332,
+        "tokyo_r00007_c00000": 335,
+        "tokyo_r00019_c00009": 7,
+        "tokyo_r00019_c00010": 200,
+        "tokyo_r00019_c00011": 200,
+        "tokyo_r00019_c00012": 200,
+        "tokyo_r00019_c00013": 63
+      }
+    },
+    "hull_after": {
+      "hull_vertices": 37,
+      "checked_cells": 9300000,
+      "excluded_cells": 300000,
+      "missing_inside_hull": 0,
+      "blocks": {}
+    },
+    "with_reference_resumed": {
+      "passed": true,
+      "sheets": 310,
+      "checked_cells": 9300000,
+      "excluded_cells": 300000,
+      "excluded_valid_in_reference": {
+        "dem": 181516,
+        "dsm": 0
+      },
+      "duplicate_xy": {
+        "flagged": 8,
+        "detected": 0,
+        "missed": 0,
+        "exceeds_range": 0
+      },
+      "dem": {
+        "lost": 0,
+        "extra": 0,
+        "different": 14,
+        "changed": 0,
+        "max_abs": 4.76837158203125e-7
+      },
+      "other_layers_with_differences_above_tolerance_or_mask_changes": {}
+    },
+    "radius_counts_resumed": {
+      "1": 270,
+      "2": 28,
+      "3": 4,
+      "4": 4,
+      "5": 2,
+      "7": 2
+    },
+    "with_reference": {
+      "passed": true,
+      "sheets": 310,
+      "checked_cells": 9300000,
+      "excluded_cells": 300000,
+      "excluded_valid_in_reference": {
+        "dem": 181516,
+        "dsm": 0
+      },
+      "duplicate_xy": {
+        "flagged": 8,
+        "detected": 0,
+        "missed": 0,
+        "exceeds_range": 0
+      },
+      "dem": {
+        "lost": 0,
+        "extra": 0,
+        "different": 14,
+        "changed": 0,
+        "max_abs": 4.76837158203125e-7
+      },
+      "other_layers_with_differences_above_tolerance_or_mask_changes": {}
+    },
+    "rounds": {
+      "processed_per_round": [
+        310,
+        40,
+        12,
+        9,
+        4,
+        2,
+        2
+      ],
+      "max_radius_used": 7,
+      "unresolved": 0
+    },
+    "radius_counts": {
+      "1": 270,
+      "2": 28,
+      "3": 3,
+      "4": 5,
+      "5": 2,
+      "7": 2
+    },
+    "unchanged_resume": {
+      "reuse": 1240
+    }
+  },
+  "resources": {
+    "one": {
+      "elapsed_s": 83.938,
+      "peak_rss_sampled_bytes": 4942270464,
+      "peak_point_workspace_sampled_bytes": 1635011858
+    },
+    "shared": {
+      "elapsed_s": 197.422,
+      "peak_rss_sampled_bytes": 2712412160,
+      "peak_point_workspace_sampled_bytes": 1593666342
+    },
+    "matched": {
+      "elapsed_s": 239.437,
+      "peak_rss_sampled_bytes": 4363325440,
+      "peak_point_workspace_sampled_bytes": 1593422980
+    },
+    "quality": {
+      "elapsed_s": 139.969,
+      "peak_rss_sampled_bytes": 2501423104,
+      "peak_point_workspace_sampled_bytes": 1115518329
+    },
+    "quality-resume": {
+      "elapsed_s": 6.281,
+      "peak_rss_sampled_bytes": 103215104,
+      "peak_point_workspace_sampled_bytes": 0
+    },
+    "continued": {
+      "elapsed_s": 36.032,
+      "peak_rss_sampled_bytes": 4347801600,
+      "peak_point_workspace_sampled_bytes": 681729202
+    },
+    "large-one": {
+      "elapsed_s": 77.875,
+      "peak_rss_sampled_bytes": 4989259776,
+      "peak_point_workspace_sampled_bytes": 990871524
+    },
+    "large-fresh": {
+      "elapsed_s": 523.531,
+      "peak_rss_sampled_bytes": 2078625792,
+      "peak_point_workspace_sampled_bytes": 1033897245
+    },
+    "large-reuse": {
+      "elapsed_s": 27.313,
+      "peak_rss_sampled_bytes": 123420672,
+      "peak_point_workspace_sampled_bytes": 0
+    }
+  }
+}

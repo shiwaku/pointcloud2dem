@@ -10,6 +10,7 @@ import numpy as np
 from rasterio.transform import from_origin
 
 from .cloud import CHUNK, indices, scaled
+from .duplicates import inspect_xy, read_ground
 
 
 @dataclass(frozen=True)
@@ -138,33 +139,46 @@ class Parts:
         self.work = work
         self.built = {"ground": set(), "surface": set()}
         self.fragments = defaultdict(dict)
+        self._duplicates = {}
 
     def path(self, key, kind):
         return self.work / f"{kind}-{key[0]}-{key[1]}.bin"
 
-    def ground_inputs(self, keys, folder):
+    def duplicates(self, key):
+        if key not in self.built["ground"]:
+            raise ValueError("点検する区画の地盤点が未処理です。")
+        if key not in self._duplicates:
+            self._duplicates[key] = inspect_xy(self.fragments[key].values())
+        return self._duplicates[key]
+
+    def ground_inputs(self, keys, folder, mode="keep"):
         """Preserve the input file and record order even through a cut across one LAS.
 
         GMT can choose a different valid triangulation for tied points in a
         different order. Merge only the selected runs, one LAS chunk at a time.
         """
+        changes = {}
         chunks = defaultdict(list)
         for key in keys:
+            if mode != "keep":
+                changes.update(self.duplicates(key).changes)
             for seq, part in self.fragments[key].items():
                 chunks[seq].append(part)
         ordered = [chunks[seq] for seq in sorted(chunks)]
-        if all(len(parts) == 1 and parts[0].columns == 3 for parts in ordered):
+        if mode == "range" and not changes:
+            return []
+        if not changes and all(len(parts) == 1 and parts[0].columns == 3 for parts in ordered):
             # Whole files in the right order can go straight to GMT.
             inputs = [path for path, _ in groupby(parts[0].path for parts in ordered)]
             if len(set(inputs)) == len(inputs):
                 return inputs
-        merged = folder / "selected.bin"
+        merged = folder / f"selected-{mode}.bin"
         with merged.open("wb") as stream:
             for parts in ordered:
                 if len(parts) == 1:
-                    data = parts[0].read()
+                    data = read_ground(parts[0], changes, mode)
                 else:
-                    data = np.concatenate([p.read() for p in parts])
+                    data = np.concatenate([read_ground(p, changes, mode) for p in parts])
                     data = data[np.argsort(data[:, 3])]
                 np.ascontiguousarray(data[:, :3]).tofile(stream)
         return [merged]
