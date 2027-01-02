@@ -12,6 +12,8 @@ import numpy as np
 import rasterio
 from rasterio.transform import from_origin
 
+from pointcloud2dem.tin import command, commands
+
 from .sites import SITES
 from .tin_edge import edge_cells, edge_nodes
 
@@ -104,80 +106,9 @@ def extract(sources, work, xy_cm=None):
     return files, counts.reshape(H, W)
 
 
-def command(args, work, *, stdout=None):
-    print(" ".join(args), flush=True)
-    env = os.environ.copy()
-    env["GMT_USERDIR"] = str(work.resolve())
-    env["GMT_DATA_SERVER_LIMIT"] = "0"
-    log = work / f"{args[0]}.log"
-    with log.open("wb") as stream:
-        result = subprocess.run(
-            args,
-            env=env,
-            cwd=work,
-            stdout=stdout if stdout is not None else stream,
-            stderr=stream,
-            check=False,
-        )
-    if result.returncode:
-        raise RuntimeError(log.read_text(encoding="utf-8", errors="replace")[-2000:])
-
-
 def dem_commands(files, region=None, *, indices=False):
-    xmin, xmax, ymin, ymax = region if region is not None else (XMIN, XMAX, YMIN, YMAX)
-    return [
-        [
-            "gmt",
-            "triangulate",
-            *files,
-            "-i1,2,3",
-            "-Gground.grd",
-            f"-I{STEP}",
-            f"-R{xmin}/{xmax}/{ymin}/{ymax}",
-            "-E-9999",
-            "-V",
-            *(["-N", "-bo3I"] if indices else []),
-        ],
-        [
-            "gdal_translate",
-            "-of",
-            "VRT",
-            "-a_srs",
-            "EPSG:6677",
-            "-a_nodata",
-            "-9999",
-            "ground.grd",
-            "ground.vrt",
-        ],
-        ["gdalbuildvrt", "mosaic.vrt", "ground.vrt"],
-        [
-            "gdalwarp",
-            "-t_srs",
-            "EPSG:6677",
-            "-tr",
-            str(STEP),
-            str(STEP),
-            "-tap",
-            "-r",
-            "bilinear",
-            "-srcnodata",
-            "-9999",
-            "-dstnodata",
-            "-9999",
-            "-co",
-            "BIGTIFF=YES",
-            "-co",
-            "TILED=YES",
-            "-co",
-            "COMPRESS=DEFLATE",
-            "-co",
-            "PREDICTOR=2",
-            "-co",
-            "ZLEVEL=9",
-            "mosaic.vrt",
-            "dem_gmt.tif",
-        ],
-    ]
+    bounds = region if region is not None else (XMIN, XMAX, YMIN, YMAX)
+    return commands(files, bounds, STEP, "EPSG:6677", indices=indices)
 
 
 def build_dem(sources, work):
