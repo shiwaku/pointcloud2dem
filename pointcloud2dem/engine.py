@@ -17,7 +17,7 @@ from .catalog import boundary_source, check_grid, digest
 from .clip import _inside, _windows
 from .grid import Layout, Parts
 from .n03 import select_boundary
-from .partition import NODATA, Sample, compare, neighborhood, refine
+from .partition import NODATA, TOLERANCE, Sample, compare, neighborhood, refine
 from .state import save_json
 from .tin import interpolate
 from .workspace import workspace
@@ -58,6 +58,9 @@ class Run:
         self.selection = selection
         self.products = settings["products"]
         self.limit = settings["max_radius"]
+        self.duplicate_mode = settings["duplicate_xy"]
+        self.check_xy = settings["check_duplicate_xy"] and "dem" in self.products
+        self.support = {}
         self.tools = versions(self.products)
         self.inspection = inspection
         self.clip_options = None
@@ -142,13 +145,21 @@ class Run:
             shared.update(
                 classes=list(self.selection.ground),
                 point_order="input" if len(self.layout.tiles) > 1 else None,
-                limit=self.limit,
                 sources=[self.name(s) for s in sources],
                 radius=max(max(abs(k[0] - key[0]), abs(k[1] - key[1])) for k in sources),
             )
+            if self.duplicate_mode != "keep":
+                shared["duplicate_xy"] = self.duplicate_mode
         else:
             shared["classes"] = list(self.selection.surface or ())
         return shared
+
+    def xy_dependencies(self, key, sources):
+        deps = self.deps(key, "dem", sources)
+        # Changing which height is chosen leaves the range and XY unchanged.
+        deps.pop("duplicate_xy", None)
+        deps.update(range_algorithm=1, tolerance_m=TOLERANCE)
+        return deps
 
     def plan(self):
         state = self.state
@@ -160,9 +171,16 @@ class Run:
                 group = (key,)
                 if product == "dem":
                     old = state.records.get(stage, {}).get("dependencies", {})
+                    # Previous versions also stored the retry limit. It changes
+                    # which neighbours may be tried, not the current interpolation.
+                    old.pop("limit", None)
                     radius = min(self.limit, max(1, old.get("radius", 1)))
                     self.initial[key] = radius
                     group = neighborhood(key, self.layout.tiles, radius)
+                    if self.check_xy and state.plan(
+                        f"duplicate-xy/{label}", self.xy_dependencies(key, group)
+                    ):
+                        ground.update(group)
                 if state.plan(stage, self.deps(key, product, group)):
                     if product == "dem":
                         ground.update(group)
@@ -181,11 +199,12 @@ class Run:
         for key in targets:
             label = self.name(key)
             name = f"dem/{label}"
+            self.support[key] = sources
             deps = self.deps(key, "dem", sources)
             if self.state.plan(name, deps):
                 if inputs is None:
                     self.parts.build(sources, ())
-                    inputs = self.parts.ground_inputs(sources, work)
+                    inputs = self.parts.ground_inputs(sources, work, self.duplicate_mode)
                 tile = self.layout.outputs[key]
                 with self.state.write(name, deps) as (folder, stats):
                     job = work / uuid4().hex
@@ -212,6 +231,8 @@ class Run:
                         interpolated_without_ground=int((status == 2).sum()),
                         triangulated=bool(cmds),
                     )
+                    if self.duplicate_mode != "keep":
+                        stats["duplicate_xy"] = self.parts.duplicates(key).summary()
                     save_json(qa / "dem_commands.json", cmds)
                     if cmds:
                         (qa / "gmt.log").write_bytes((job / "gmt.log").read_bytes())
@@ -228,6 +249,50 @@ class Run:
             if self.reference:
                 samples[key].reference = self.compare_reference(key, label)
         return samples
+
+    def duplicate_range(self, key):
+        """Propagate the Z range through the original point order and the same TIN."""
+        state = self.state
+        label = self.name(key)
+        sources = self.support[key]
+        stage = f"duplicate-xy/{label}"
+        deps = self.xy_dependencies(key, sources)
+        if not state.plan(stage, deps):
+            return
+        self.parts.build(sources, ())
+        with state.write(stage, deps) as (folder, stats):
+            qa = folder / "qa" / label
+            local = self.parts.duplicates(key)
+            local.write(qa / "duplicate_xy.csv")
+            stats.update(local.summary())
+            valid = np.isfinite(raster.read(state.cache / f"dem/{label}.tif"))
+            with workspace(self.parts.work, ".xy-") as tmp:
+                work = Path(tmp)
+                paths = self.parts.ground_inputs(sources, work, "range")
+                if paths:
+                    # For fixed XY both TIN interpolation and the half-cell
+                    # bilinear shift are linear in Z. Use the local Z span as
+                    # the input field, without adding or removing vertices.
+                    z, _, commands = interpolate(self.layout.tiles[key], paths, work / "gmt")
+                    spread = self.layout.pad(key, z, np.nan)
+                    if not np.array_equal(valid, np.isfinite(spread)):
+                        raise ValueError(f"同一 XY の点検で有効範囲が変わりました: {label}")
+                    np.maximum(spread, 0, out=spread)
+                    save_json(qa / "duplicate_xy_commands.json", commands)
+                else:
+                    spread = np.zeros(valid.shape, dtype="float32")
+                    spread[~valid] = np.nan
+            raster.write(
+                qa / "duplicate_z_range.tif",
+                self.layout.outputs[key],
+                spread,
+                tags={"PROCESSING": "TIN of ground Z range at identical XY", "UNIT": "m"},
+            )
+            stats.update(
+                checked_cells=int(valid.sum()),
+                affected_cells=int((spread > TOLERANCE).sum()),
+                max_range_m=float(spread[valid].max(initial=0)),
+            )
 
     def dsm(self, key):
         label = self.name(key)
@@ -352,6 +417,27 @@ class Run:
                 "max_m": max(t["max_m"] for t in totals if t["valid"]),
             }
         result["products"] = aggregates
+        if self.check_xy:
+            checks = {
+                k.split("/", 1)[1]: v for k, v in stages.items() if k.startswith("duplicate-xy/")
+            }
+            result["duplicate_xy"] = {
+                "policy": self.duplicate_mode,
+                "tolerance_m": TOLERANCE,
+                **{
+                    key: sum(c[key] for c in checks.values())
+                    for key in (
+                        "repeated_xy",
+                        "extra_points",
+                        "conflicting_xy",
+                        "checked_cells",
+                        "affected_cells",
+                    )
+                },
+                "max_input_range_m": max(c["max_input_range_m"] for c in checks.values()),
+                "max_range_m": max(c["max_range_m"] for c in checks.values()),
+                "affected_blocks": [k for k, v in checks.items() if v["affected_cells"]],
+            }
         if self.clip_options:
             if not any(s["valid"] for name, s in stages.items() if name.startswith("clip-")):
                 raise ValueError("指定区域に有効な標高セルがありません。")
@@ -408,6 +494,8 @@ class Run:
                             f"標高または欠測に差が残っています。manifest.json を確認してください。{self.seams['unresolved']}"
                         )
                 for key in self.layout.tiles:
+                    if self.check_xy:
+                        self.duplicate_range(key)
                     if "dsm" in self.products:
                         self.dsm(key)
                     self.derived(key)
@@ -431,6 +519,7 @@ class Run:
             return {
                 "grid": result["grid"],
                 "products": result["products"],
+                **({"duplicate_xy": result["duplicate_xy"]} if self.check_xy else {}),
                 "actions": state.actions,
             }
         except BaseException as exc:

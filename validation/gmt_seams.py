@@ -43,7 +43,7 @@ def neighbors(key, expand=False):
     return [(r, c) for r, c in SHEETS if row - 1 <= r <= row + 2 and col - 1 <= c <= col + 2]
 
 
-def extract(folder, work, sheets=SHEETS):
+def resolve_sheets(folder, sheets=SHEETS):
     files = {}
     expected = {name(key) for key in sheets}
     for path in folder.rglob("*"):
@@ -54,6 +54,11 @@ def extract(folder, work, sheets=SHEETS):
             files[stem] = path
     if missing := expected - files.keys():
         raise ValueError("図郭の不足: " + ", ".join(sorted(missing)))
+    return files
+
+
+def extract(folder, work, sheets=SHEETS):
+    files = resolve_sheets(folder, sheets)
     work.mkdir()
     total = ground = 0
     missing_crs = []
