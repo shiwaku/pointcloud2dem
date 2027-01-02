@@ -3,7 +3,6 @@
 import argparse
 import json
 import shutil
-import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 from zipfile import BadZipFile
@@ -16,7 +15,9 @@ from rasterio.windows import Window
 from shapely import prepare
 from shapely.geometry import box
 
+from .catalog import boundary_source, catalog, check_grid
 from .n03 import select_boundary
+from .workspace import workspace
 
 TILE = 1024
 
@@ -43,23 +44,10 @@ def _inside(boundary, grid, window):
     )
 
 
-def _check_grid(src, grid):
-    if src.count != 1 or src.dtypes[0] != "float32" or src.nodata is None:
-        raise ValueError("NoData を持つ単バンドの Float32 標高ラスタを指定してください。")
-    if not src.crs or not src.crs.is_projected or src.crs.linear_units_factor[1] != 1:
-        raise ValueError("メートル単位の投影座標系が必要です。")
-    if not src.transform.is_rectilinear or src.transform.a <= 0 or src.transform.e >= 0:
-        raise ValueError("北が上の格子を指定してください。")
-    if (src.transform, src.shape, src.crs) != (grid.transform, grid.shape, grid.crs):
-        raise ValueError("DEM と DSM の格子または座標系が一致しません。")
-    if src.scales != (1.0,) or src.offsets != (0.0,):
-        raise ValueError("実標高に変換済みのラスタが必要です。")
-
-
-def _open_output(stack, folder, product, grid):
+def _open_output(stack, folder, product, grid, stem):
     is_mask = product == "qa"
     folder.mkdir(parents=True, exist_ok=True)
-    dst = folder / ("clip_mask.tif" if is_mask else f"{product}.tif")
+    dst = folder / ((stem or ("clip_mask" if is_mask else product)) + ".tif")
     ds = stack.enter_context(
         rasterio.open(
             dst,
@@ -92,16 +80,17 @@ def _open_output(stack, folder, product, grid):
     return ds
 
 
-def _write_surfaces(sources, grid, boundary, folder):
+def _write_surfaces(sources, grid, boundary, folder, stem):
     totals = {
         key: {"source": Path(src.name).name, "before": 0, "after": 0}
         for key, src in sources.items()
     }
     inside_count = 0
-    prepare(boundary)
     with ExitStack() as stack:
-        mask = _open_output(stack, folder / "qa", "qa", grid)
-        out = {key: _open_output(stack, folder / key, key, src) for key, src in sources.items()}
+        mask = _open_output(stack, folder / "qa", "qa", grid, stem)
+        out = {
+            key: _open_output(stack, folder / key, key, src, stem) for key, src in sources.items()
+        }
         for window in _windows(grid):
             inside = _inside(boundary, grid, window)
             inside_count += int(np.count_nonzero(inside))
@@ -114,19 +103,18 @@ def _write_surfaces(sources, grid, boundary, folder):
                 totals[key]["after"] += int(np.count_nonzero(keep))
                 band.data[~keep] = src.nodata
                 out[key].write(band.data, 1, window=window)
-    if not inside_count or not any(item["after"] for item in totals.values()):
-        raise ValueError("指定区域に有効な標高セルがありません。")
     for counts in totals.values():
         counts["removed"] = counts["before"] - counts["after"]
     return inside_count, totals
 
 
-def _verify(sources, grid, folder):
+def _verify(sources, grid, folder, stem):
     # COG を閉じてから原本と再照合する。比較するのはフル解像度のセル。
     with ExitStack() as stack:
-        mask = stack.enter_context(rasterio.open(folder / "qa/clip_mask.tif"))
+        mask = stack.enter_context(rasterio.open(folder / "qa" / f"{stem or 'clip_mask'}.tif"))
         outputs = {
-            key: stack.enter_context(rasterio.open(folder / key / f"{key}.tif")) for key in sources
+            key: stack.enter_context(rasterio.open(folder / key / f"{stem or key}.tif"))
+            for key in sources
         }
         for ds in [mask, *outputs.values()]:
             if (ds.transform, ds.shape, ds.crs) != (grid.transform, grid.shape, grid.crs):
@@ -144,60 +132,89 @@ def _verify(sources, grid, folder):
 
 
 def clip(*, n03, out, dem=None, dsm=None, prefectures=(), municipalities=(), layer=None):
-    """指定済みの成果を同一のマスクで切り出し、検証後に新規フォルダとして確定する。"""
+    """Clip single rasters or directories. Publish only after all sheets are verified."""
     dst = Path(out).resolve()
     if dst.exists():
         raise FileExistsError(f"新しい出力先を指定してください: {dst}")
-    with ExitStack() as stack:
-        sources = {
-            key: stack.enter_context(rasterio.open(path))
-            for key, path in (("dem", dem), ("dsm", dsm))
-            if path is not None
-        }
-        if not sources:
-            raise ValueError("--dem または --dsm が必要です。")
-        grid = next(iter(sources.values()))
-        for src in sources.values():
-            _check_grid(src, grid)
-        boundary, selected = select_boundary(
-            n03,
-            grid.crs,
-            grid.bounds,
-            prefectures=prefectures,
-            municipalities=municipalities,
-            layer=layer,
-        )
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=dst.parent, prefix=".clip-") as tmp:
-            stage = Path(tmp) / "result"
-            inside, totals = _write_surfaces(sources, grid, boundary, stage)
-            _verify(sources, grid, stage)
-            report = {
-                "n03": selected,
-                "grid": {
-                    "crs": grid.crs.to_string(),
-                    "width": grid.width,
-                    "height": grid.height,
-                    "transform": list(grid.transform)[:6],
-                },
-                "rule": "pixel center",
-                "inside_cells": inside,
-                "products": totals,
-            }
-            (stage / "qa/clip_summary.json").write_text(
-                json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-                encoding="utf-8",
+    roots = {k: Path(p) for k, p in (("dem", dem), ("dsm", dsm)) if p is not None}
+    batch = any(root.is_dir() for root in roots.values())
+    if any(dst.is_relative_to(root.resolve()) for root in roots.values()):
+        raise ValueError("入力フォルダの外に新しい出力先を指定してください。")
+    sheets, grid, crs, bounds = catalog(roots)
+    fingerprint = boundary_source(n03)
+    boundary, selected = select_boundary(
+        n03, crs, bounds, prefectures=prefectures, municipalities=municipalities, layer=layer
+    )
+    prepare(boundary)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with workspace(dst.parent, ".clip-") as tmp:
+        stage = Path(tmp) / "result"
+        items = []
+        totals = {key: {"before": 0, "after": 0, "removed": 0, "all_nodata": 0} for key in roots}
+        for i, (row, col, height, width, paths) in enumerate(sheets):
+            stem = f"part_{i:06}" if batch else None
+            with ExitStack() as stack:
+                sources = {k: stack.enter_context(rasterio.open(p)) for k, p in paths.items()}
+                tile = next(iter(sources.values()))
+                for src in sources.values():
+                    check_grid(src, tile)
+                inside, counts = _write_surfaces(sources, tile, boundary, stage, stem)
+                _verify(sources, tile, stage, stem)
+            if not batch:
+                totals = counts
+                break
+            for key, values in counts.items():
+                root = roots[key]
+                if root.is_dir():
+                    values["source"] = paths[key].relative_to(root).as_posix()
+                for metric in ("before", "after", "removed"):
+                    totals[key][metric] += values[metric]
+                values["all_nodata"] = values["after"] == 0
+                totals[key]["all_nodata"] += int(values["all_nodata"])
+            items.append(
+                {
+                    "file": f"{stem}.tif",
+                    "row": row,
+                    "col": col,
+                    "height": height,
+                    "width": width,
+                    "area": "outside"
+                    if not inside
+                    else "inside"
+                    if inside == height * width
+                    else "partial",
+                    "inside_cells": inside,
+                    "products": counts,
+                }
             )
-            if dst.exists():
-                raise FileExistsError(dst)
-            stage.rename(dst)
+        if not any(item["after"] for item in totals.values()):
+            raise ValueError("指定区域に有効な標高セルがありません。")
+        if boundary_source(n03) != fingerprint:
+            raise ValueError("処理中に行政区域の原本が変更されました。")
+        report = {
+            "n03": selected,
+            "n03_source": fingerprint,
+            "grid": grid,
+            "rule": "pixel center",
+            "inside_cells": sum(s["inside_cells"] for s in items) if batch else inside,
+            "products": totals,
+        }
+        if batch:
+            report["sheets"] = items
+        (stage / "qa/clip_summary.json").write_text(
+            json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        if dst.exists():
+            raise FileExistsError(dst)
+        stage.rename(dst)
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dem", type=Path, help="未クリップの DEM GeoTIFF")
-    parser.add_argument("--dsm", type=Path, help="未クリップの DSM GeoTIFF")
+    parser.add_argument("--dem", type=Path, help="DEM の GeoTIFF またはフォルダ")
+    parser.add_argument("--dsm", type=Path, help="DSM の GeoTIFF またはフォルダ")
     parser.add_argument(
         "--n03", type=Path, required=True, help="N03 の ZIP・SHP・GeoJSON・GeoPackage"
     )
