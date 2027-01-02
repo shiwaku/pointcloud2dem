@@ -32,8 +32,10 @@ class SurfaceTests(unittest.TestCase):
             path = data / "09jc521.las"
             pts.write(path)
             original = path.read_bytes()
+            xy_cm = np.empty((3, 2), dtype=np.int32)
             with patch.multiple(run, SHEETS=(521,), GROUND=3, GROUND_CELLS=2, W=2, H=2):
-                files, counts = run.extract(run.resolve_sheets(data), work)
+                files, counts = run.extract(run.resolve_sheets(data), work, xy_cm)
+            np.testing.assert_array_equal(xy_cm, [[10, 20], [10, 20], [50, 50]])
             self.assertEqual(files, ["09jc521_grd.txt"])
             self.assertEqual(
                 (work / files[0]).read_text(encoding="ascii").splitlines(),
@@ -48,7 +50,7 @@ class SurfaceTests(unittest.TestCase):
 
     def test_gmt_commands_match_saitama_run(self):
         reference = Path(run.__file__).parent / "results/gmt-commands.json"
-        commands = run.dem_commands([f"09jc{i}_grd.txt" for i in run.SHEETS])
+        commands = run.dem_commands([f"09jc{i}_grd.txt" for i in run.SHEETS], indices=True)
         self.assertEqual(commands, json.loads(reference.read_text(encoding="utf-8")))
 
     def test_gmt_interpolates_long_edges_and_preserves_nodata(self):

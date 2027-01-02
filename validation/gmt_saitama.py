@@ -13,6 +13,7 @@ import rasterio
 from rasterio.transform import from_origin
 
 from .sites import SITES
+from .tin_edge import edge_cells, edge_nodes
 
 GROUND = 17_240_747
 GROUND_CELLS = 10_314_747
@@ -24,11 +25,11 @@ NODATA = -9999
 TRANSFORM = from_origin(XMIN, YMAX, STEP, STEP)
 
 
-def resolve_sheets(folder: Path) -> dict[int, Path]:
+def resolve_sheets(folder: Path, sheets=None) -> dict[int, Path]:
     """Choose exactly one LAS or LAZ per reference sheet for both surfaces."""
     if not folder.is_dir():
-        raise ValueError("埼玉県の LAS / LAZ 4 図郭を含むフォルダを指定してください。")
-    expected = {f"09jc{n}": n for n in SHEETS}
+        raise ValueError("埼玉県の LAS / LAZ を含むフォルダを指定してください。")
+    expected = {f"09jc{n}": n for n in (SHEETS if sheets is None else sheets)}
     sources = {}
     for path in folder.rglob("*"):
         n = expected.get(path.stem.lower())
@@ -51,7 +52,31 @@ def resolve_sheets(folder: Path) -> dict[int, Path]:
     return sources
 
 
-def extract(sources, work):
+def write_ground(src, path):
+    """Write GMT input and yield the same points in file order, without rounding XY."""
+    with laspy.open(src) as las, path.open("x", encoding="ascii", newline="\n") as out:
+        h = las.header
+        if h.are_points_compressed != (src.suffix.lower() == ".laz"):
+            raise ValueError(f"LAS / LAZ の拡張子と圧縮形式が一致しません: {src.name}")
+        if h.point_format.id != 3 or not np.all(h.scales == 0.01) or np.any(h.offsets != 0):
+            raise ValueError(f"Unexpected LAS metadata for {src.name}")
+        start = 0
+        for block in las.chunk_iterator(1_000_000):
+            if np.any(block.raw_classification > 31):
+                raise ValueError("Unexpected class flags")
+            idx = np.flatnonzero(np.asarray(block.classification) == 2)
+            x, y, z = block.X[idx], block.Y[idx], block.Z[idx]
+            out.writelines(
+                f"{pt_id:d},{east:.2f},{north:.2f},{height:.2f}\n"
+                for pt_id, east, north, height in zip(
+                    idx + start, x * 0.01, y * 0.01, z * 0.01, strict=True
+                )
+            )
+            start += len(block)
+            yield x, y
+
+
+def extract(sources, work, xy_cm=None):
     counts = np.zeros(H * W, dtype=np.uint32)
     files = []
     total = 0
@@ -59,39 +84,27 @@ def extract(sources, work):
         src = sources[n]
         path = work / f"09jc{n}_grd.txt"
         files.append(path.name)
-        with laspy.open(src) as las, path.open("x", encoding="ascii", newline="\n") as out:
-            h = las.header
-            if h.are_points_compressed != (src.suffix.lower() == ".laz"):
-                raise ValueError(f"LAS / LAZ の拡張子と圧縮形式が一致しません: {src.name}")
-            if h.point_format.id != 3 or not np.all(h.scales == 0.01) or np.any(h.offsets != 0):
-                raise ValueError(f"Unexpected LAS metadata for {src.name}")
-            start = 0
-            for block in las.chunk_iterator(1_000_000):
-                if np.any(block.raw_classification > 31):
-                    raise ValueError("Unexpected class flags")
-                idx = np.flatnonzero(np.asarray(block.classification) == 2)
-                x, y, z = block.X[idx], block.Y[idx], block.Z[idx]
-                c = (x - XMIN * 100) // 50
-                r = H - 1 - (y - YMIN * 100) // 50
-                if ((c < 0) | (c >= W) | (r < 0) | (r >= H)).any():
-                    raise ValueError("Ground point outside Saitama test extent")
-                np.add.at(counts, r * W + c, 1)
-                # Preserve the raw LAS record index and centimetre coordinates.
-                out.writelines(
-                    f"{pt_id:d},{east:.2f},{north:.2f},{height:.2f}\n"
-                    for pt_id, east, north, height in zip(
-                        idx + start, x * 0.01, y * 0.01, z * 0.01, strict=True
-                    )
-                )
-                start += len(block)
-                total += len(idx)
+        for x, y in write_ground(src, path):
+            x = x - XMIN * 100
+            y = y - YMIN * 100
+            c = x // 50
+            r = H - 1 - y // 50
+            if ((c < 0) | (c >= W) | (r < 0) | (r >= H)).any():
+                raise ValueError("Ground point outside Saitama test extent")
+            np.add.at(counts, r * W + c, 1)
+            if xy_cm is not None:
+                if total + len(x) > len(xy_cm):
+                    raise ValueError("Input exceeds the reference ground point count")
+                xy_cm[total : total + len(x), 0] = x
+                xy_cm[total : total + len(x), 1] = y
+            total += len(x)
         print(src.name, "cumulative ground points", total, flush=True)
     if total != GROUND or np.count_nonzero(counts) != GROUND_CELLS:
         raise ValueError("Input does not match the four reference sheets")
     return files, counts.reshape(H, W)
 
 
-def command(args, work):
+def command(args, work, *, stdout=None):
     print(" ".join(args), flush=True)
     env = os.environ.copy()
     env["GMT_USERDIR"] = str(work.resolve())
@@ -99,13 +112,18 @@ def command(args, work):
     log = work / f"{args[0]}.log"
     with log.open("wb") as stream:
         result = subprocess.run(
-            args, env=env, cwd=work, stdout=stream, stderr=subprocess.STDOUT, check=False
+            args,
+            env=env,
+            cwd=work,
+            stdout=stdout if stdout is not None else stream,
+            stderr=stream,
+            check=False,
         )
     if result.returncode:
         raise RuntimeError(log.read_text(encoding="utf-8", errors="replace")[-2000:])
 
 
-def dem_commands(files, region=None):
+def dem_commands(files, region=None, *, indices=False):
     xmin, xmax, ymin, ymax = region if region is not None else (XMIN, XMAX, YMIN, YMAX)
     return [
         [
@@ -118,6 +136,7 @@ def dem_commands(files, region=None):
             f"-R{xmin}/{xmax}/{ymin}/{ymax}",
             "-E-9999",
             "-V",
+            *(["-N", "-bo3I"] if indices else []),
         ],
         [
             "gdal_translate",
@@ -162,11 +181,17 @@ def dem_commands(files, region=None):
 
 
 def build_dem(sources, work):
-    files, counts = extract(sources, work)
+    xy_cm = np.empty((GROUND, 2), dtype=np.int32)
+    files, counts = extract(sources, work, xy_cm)
     np.save(work / "counts.npy", counts)
-    cmds = dem_commands(files)
+    cmds = dem_commands(files, indices=True)
     (work / "commands.json").write_text(json.dumps(cmds, indent=2), encoding="utf-8")
-    for args in cmds:
+    indices = work / "triangles.bin"
+    with indices.open("xb") as stream:
+        command(cmds[0], work, stdout=stream)
+    nodes = edge_nodes(indices, xy_cm, W, H, int(STEP * 100))
+    np.save(work / "edge_nodes.npy", nodes)
+    for args in cmds[1:]:
         command(args, work)
     return counts
 
@@ -277,6 +302,14 @@ def export(work, surface, out):
     cog(out / "dem/dem_gmt.tif", z, transform)
     cog(out / "dsm/dsm.tif", dsm, transform)
     cog(out / "qa/ground_count.tif", counts, transform, None)
+    edge = edge_cells(np.load(work / "edge_nodes.npy"), pad, valid)
+    cog(
+        out / "qa/tin_edge.tif",
+        edge,
+        transform,
+        255,
+        processing="GMT TIN circumcircle reaches the grid boundary (1 = inspect, 0 = unmarked)",
+    )
     status = np.where(valid, np.where(counts > 0, 1, 2), 0).astype("uint8")
     cog(out / "qa/dem_status.tif", status, transform, 255)
     cog(
@@ -301,6 +334,7 @@ def export(work, surface, out):
         "top": transform.f,
         "valid": int(valid.sum()),
         "ground": int((counts > 0).sum()),
+        "tin_edge_cells": int((edge == 1).sum()),
         "common": int(common.sum()),
         "dsm": int(covered.sum()),
         "above": len(gaps),

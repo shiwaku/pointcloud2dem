@@ -169,6 +169,11 @@ def create(folder):
     rev = QgsRasterLayer(str(folder / "qa/dem_above_dsm.tif"), "逆転箇所   /   DEM > DSM")
     color(rev, [(0, "#00000000", "逆転なし"), (1, "#ff0060", "逆転あり")], True)
     add(project, root, rev, False)
+    edge_path = folder / "qa/tin_edge.tif"
+    if gmt and edge_path.is_file():
+        edge = QgsRasterLayer(str(edge_path), "外周の補間を確認する箇所   /   GMT TIN")
+        color(edge, [(0, "#00000000", "未検出"), (1, "#ffac00", "要確認")], True)
+        add(project, root, edge, False)
     surfaces = root.addGroup("表示を切替   /   埼玉県西部")
     views = {}
     pairs = (
